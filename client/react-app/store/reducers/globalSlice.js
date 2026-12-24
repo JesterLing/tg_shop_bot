@@ -5,7 +5,6 @@ const initialState = {
   user: null,
   themeDark: false,
   menuFull: false,
-  configs: { type: null, currency: null },
   refreshToken: null,
   uploadProgress: 0
 };
@@ -27,11 +26,6 @@ const globalSlice = createSlice({
       state.refreshToken = null;
       state.user = null;
     },
-    setConfigs: (state, { payload }) => {
-      for (const key in payload) {
-        state.configs[key] = payload[key];
-      }
-    },
     toggleTheme: (state) => {
       state.themeDark = !state.themeDark;
     },
@@ -41,6 +35,6 @@ const globalSlice = createSlice({
   }
 });
 
-export const { setUploadProgress, auth, deauth, setConfigs, toggleTheme, toggleMenu } =
+export const { setUploadProgress, auth, deauth, toggleTheme, toggleMenu } =
   globalSlice.actions;
 export default globalSlice.reducer;

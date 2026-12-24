@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -8,58 +9,65 @@ import Input from '../../components/UI/Input';
 import LoadingButton from '../../components/UI/LoadingButton';
 import Alert from '../../components/UI/Alert';
 
-const StepOne = ({ fill, nextStep }) => {
-  const [exec, { isLoading, isError, error }] = useSetFirstStartMutation();
+const StepOne = ({ setup, nextStep }) => {
+  const navigate = useNavigate();
+  const [exec, { isLoading, error, data }] = useSetFirstStartMutation();
 
-  const { control, handleSubmit, reset } = useForm({
+  const { control, handleSubmit } = useForm({
+    defaultValues: { ...setup, api_key: '' },
     mode: 'onChange',
     resolver: yupResolver(
       yup.object().shape({
+        setup_code: yup.string().trim().required('Введіть код налаштування'),
         api_key: yup
           .string()
-          .required('Обязательное поле')
-          .matches(/[0-9]{8,10}:[a-zA-Z0-9_-]{35}/, {
-            message:
-              'Неверный формат токена. Пример токена 644739147:AAGMPo-Jz3mKRnHRTnrPEDi7jUF1vqNOD5k'
-          }),
+          .trim()
+          .required('Введіть токен бота')
+          .matches(/^[0-9]{8,10}:[a-zA-Z0-9_-]{35}$/, 'Неправильний формат токена'),
         bot_username: yup
           .string()
-          .required('Обязательное поле')
-          .matches(/^(?![@\s])/, 'Неверный формат имени')
+          .trim()
+          .required('Введіть ім’я бота')
+          .matches(/^[^@\s]+$/, 'Вкажіть ім’я бота без @ і пробілів')
       })
     )
   });
 
-  useEffect(() => {
-    reset(fill.data);
-  }, [fill]);
-
-  const onSubmitHandler = (data) => {
-    data = { ...data, step: 1 };
-    exec(data)
-      .unwrap()
-      .then((result) => {
-        if (result.type == 'success') {
-          nextStep();
-        }
-      });
+  const onSubmitHandler = async (values) => {
+    const { data } = await exec({ ...values, step: 1 });
+    if (data?.type === 'success') nextStep(values);
+    if (data?.type === 'redirect') navigate(data.url || '/', { replace: true });
   };
 
   return (
     <>
-      {isError && (
+      {(error || data?.type === 'error') && (
         <Alert type="danger" icon={true}>
-          {error?.data.message}
+          {error?.data?.message || data?.message || 'Не вдалося налаштувати бота.'}
         </Alert>
       )}
       <form onSubmit={handleSubmit(onSubmitHandler)}>
+        <Controller
+          name="setup_code"
+          control={control}
+          render={({ field, fieldState: { error } }) => (
+            <Input
+              id="setup_code"
+              label="Код налаштування"
+              type="password"
+              autoComplete="off"
+              error={error?.message}
+              {...field}
+            />
+          )}
+        />
         <Controller
           name="bot_username"
           control={control}
           render={({ field: { value, ...rest }, fieldState: { error } }) => (
             <Input
               id="bot_username"
-              label="Имя телеграм бота"
+              label="Ім’я Telegram-бота"
               addon="@"
               value={value || ''}
               error={error?.message}
@@ -73,16 +81,16 @@ const StepOne = ({ fill, nextStep }) => {
           render={({ field: { value, ...rest }, fieldState: { error } }) => (
             <Input
               id="api_key"
-              label="Токен телеграм бота"
+              label="Токен Telegram-бота"
+              type="password"
+              autoComplete="new-password"
               caption={
-                <span>
-                  Узнать как получить можно{' '}
-                  <a
-                    href="https://core.telegram.org/bots/features#creating-a-new-bot"
-                    target="_blank">
-                    здесь
-                  </a>
-                </span>
+                <a
+                  href="https://core.telegram.org/bots/features#creating-a-new-bot"
+                  target="_blank"
+                  rel="noreferrer">
+                  Як отримати токен
+                </a>
               }
               value={value || ''}
               error={error?.message}
@@ -92,10 +100,11 @@ const StepOne = ({ fill, nextStep }) => {
         />
         <div style={{ display: 'flex', justifyContent: 'end' }}>
           <LoadingButton
-            text="Далее"
+            text="Далі"
             color="green"
             type="submit"
             loading={isLoading}
+            disabled={isLoading}
             success={false}
           />
         </div>

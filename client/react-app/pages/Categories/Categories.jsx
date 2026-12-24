@@ -24,7 +24,7 @@ import 'react-nestable/dist/styles/index.css';
 import './Categories.less';
 
 const CategoriesPage = () => {
-  useTitle('Категории');
+  useTitle('Категорії');
   const { data, isLoading, isError, error } = useGetCategoriesQuery();
   const [
     add,
@@ -48,7 +48,7 @@ const CategoriesPage = () => {
 
   const schema = yup.object().shape({
     id: yup.number().nullable(),
-    name: yup.string().required('Имя обязательное поле').min(3, 'Мининум 3 символа'),
+    name: yup.string().required('Вкажіть назву категорії').min(3, 'Щонайменше 3 символи'),
     hide: yup.boolean()
   });
 
@@ -110,9 +110,9 @@ const CategoriesPage = () => {
   const renderModalButtons = () => {
     return (
       <Fragment>
-        <Button text="Отменить" color="gray" hollow={true} onClick={() => setModalVisible(false)} />
+        <Button text="Скасувати" color="gray" hollow={true} onClick={() => setModalVisible(false)} />
         <LoadingButton
-          text="Сохранить"
+          text="Зберегти"
           color="green"
           icon="save"
           className="align-right"
@@ -128,34 +128,33 @@ const CategoriesPage = () => {
     <Layout>
       {isError && (
         <Alert type="danger" icon={true}>
-          {error.data.message}
+          {error.data?.message || 'Не вдалося завантажити категорії.'}
         </Alert>
       )}
       {isOrderError && (
         <Alert type="danger" icon={true}>
-          {orderError.data.message}
+          {orderError.data?.message || 'Не вдалося змінити порядок категорій.'}
         </Alert>
       )}
       {isDelError && (
         <Alert type="danger" icon={true}>
-          {delError.data.message}
+          {delError.data?.message || 'Не вдалося видалити категорію.'}
         </Alert>
       )}
       {isLoading ? (
         <span className="spinner spinner-demo" id="load-main">
           <span></span>
         </span>
-      ) : (
+      ) : !isError && (
         <section>
           <form id="category_form" onSubmit={handleSubmit(onSubmitHandler)}>
             <Modal
-              header="Добавление/редактирование категории"
+              header="Додавання та редагування категорій"
               visible={{ get: modalVisible, set: setModalVisible }}
               buttons={renderModalButtons}>
               {(isAddError || isEditError) && (
                 <Alert type="danger" icon={true}>
-                  {addError}
-                  {editError}
+                  {addError?.data?.message || editError?.data?.message || 'Не вдалося зберегти категорію.'}
                 </Alert>
               )}
               <input name="id" type="hidden" {...register('id')} />
@@ -163,7 +162,7 @@ const CategoriesPage = () => {
                 name="name"
                 control={control}
                 render={({ field, fieldState: { error } }) => (
-                  <Input id="cat_name" label="Имя категории" error={error?.message} {...field} />
+                  <Input id="cat_name" label="Назва категорії" error={error?.message} {...field} />
                 )}
               />
               <Controller
@@ -172,9 +171,9 @@ const CategoriesPage = () => {
                 render={({ field: { value, onChange } }) => (
                   <Checkbox
                     id="cat_hide"
-                    label="Скрыть"
+                    label="Приховати"
                     checked={value}
-                    caption="Можно скрыть категорию и все дочерние товары на время не удаляя"
+                    caption="Категорію та всі її товари можна тимчасово приховати без видалення."
                     onChange={(e) => onChange(e.target.checked)}
                   />
                 )}
@@ -182,7 +181,7 @@ const CategoriesPage = () => {
             </Modal>
           </form>
           <Button
-            text="Добавить"
+            text="Додати"
             color="blue"
             onClick={() => {
               reset();
@@ -191,7 +190,7 @@ const CategoriesPage = () => {
           />
           {!data.length ? (
             <p className="mt-20 mh-5">
-              Похоже категорий еще нет. Начните прямо сейчас создав новую!
+              Категорій поки немає. Додайте першу категорію.
             </p>
           ) : (
             <Nestable

@@ -11,7 +11,7 @@ const Upload = ({ name, fileRef, inputRef, error, ...props }) => {
       <div className="input-group">
         <input type="text" className="input" id={props.id} ref={inputRef} readOnly={true} />
         <span className="input-addon-btn">
-          <Button text="Обзор" color="blue" onClick={() => fileRef.current?.click()} />
+          <Button text="Вибрати" color="blue" onClick={() => fileRef.current?.click()} />
         </span>
       </div>
       {error && <p className="form-caption">{error}</p>}

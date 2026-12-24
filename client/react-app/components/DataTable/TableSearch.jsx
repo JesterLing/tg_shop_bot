@@ -17,7 +17,7 @@ const TableSearch = ({preGlobalFilteredRows, globalFilter, setGlobalFilter}) => 
           setSearch(e.target.value);
           onChange(e.target.value);
         }}
-        placeholder="Поиск"
+        placeholder="Пошук"
       />
     );
 }

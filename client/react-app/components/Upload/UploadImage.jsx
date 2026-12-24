@@ -35,9 +35,9 @@ const UploadImage = ({ image, setImage }) => {
   };
   const onChangeHandler = async (e) => {
     onDeleteHandler();
-    if (!e.target.files) return;
+    if (!e.target.files?.length) return;
     if (e.target.files.length > 1) {
-      setError('Можно выбрать только одно изображение');
+      setError('Можна вибрати лише одне зображення');
       return false;
     }
     if (
@@ -53,13 +53,13 @@ const UploadImage = ({ image, setImage }) => {
         'webp'
       ])
     ) {
-      setError('Выбраный файл должен быть изображением');
+      setError('Виберіть файл зображення');
       return false;
     }
     let formData = new FormData();
     formData.append('files[]', e.target.files[0]);
-    const data = await upload(formData).unwrap();
-    if (data.type == 'success') {
+    const { data } = await upload(formData);
+    if (data?.type == 'success') {
       setImage(data.update[0]);
     }
   };
@@ -74,8 +74,8 @@ const UploadImage = ({ image, setImage }) => {
       <Upload
         inputRef={inputRef}
         fileRef={imageRef}
-        error={isError ? uploadError : error}
-        name="Изображение"
+        error={isError ? uploadError.data?.message || 'Не вдалося завантажити зображення.' : error}
+        name="Зображення"
         accept="image/*"
         id="image"
         onChange={onChangeHandler}

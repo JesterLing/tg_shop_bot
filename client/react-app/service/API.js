@@ -27,19 +27,25 @@ export const serviceAPI = createApi({
       })
     }),
     firstStart: build.query({
-      query: (step) => `/firststart/${step}`
+      query: ({ step, setup_code }) => ({
+        url: `/firststart/${step}`,
+        headers: { 'X-Setup-Code': setup_code }
+      }),
+      keepUnusedDataFor: 0
     }),
     setFirstStart: build.mutation({
-      query: (data) => ({
-        url: `/firststart`,
+      query: ({ setup_code, ...data }) => ({
+        url: '/firststart',
         method: 'POST',
+        headers: { 'X-Setup-Code': setup_code },
         body: data
       })
     }),
     upload: build.mutation({
       queryFn: async (data, api) => {
-        return new Promise(function (resolve, reject) {
+        return new Promise(function (resolve) {
           var xhr = new XMLHttpRequest();
+          let retried = false;
           xhr.open('POST', '/files/upload', true);
           xhr.responseType = 'json';
           xhr.upload.onprogress = (event) => {
@@ -47,28 +53,23 @@ export const serviceAPI = createApi({
             api.dispatch(setUploadProgress(progress));
           };
           xhr.onload = async () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.type === 'success') {
               resolve({ data: xhr.response });
-            } else {
-              if (xhr.status == 401 && xhr.response?.message === 'Предоставленный токен истек') {
-                const refreshResult = await reAuthQuery(api);
-                if (refreshResult.data?.type == 'success') {
-                  xhr.open('POST', '/files/upload', true);
-                  xhr.send(data);
-                } else {
-                  reject({
-                    error: { status: xhr.status, statusText: xhr.statusText, data: xhr.response }
-                  });
-                }
-              } else {
-                reject({
-                  error: { status: xhr.status, statusText: xhr.statusText, data: xhr.response }
-                });
+              return;
+            }
+            if (xhr.status === 401 && !retried && api.getState().global.isAuth) {
+              retried = true;
+              const refreshResult = await reAuthQuery(api);
+              if (refreshResult.data?.type === 'success') {
+                xhr.open('POST', '/files/upload', true);
+                xhr.send(data);
+                return;
               }
             }
+            resolve({ error: { status: xhr.status, data: xhr.response } });
           };
           xhr.onerror = () => {
-            reject({
+            resolve({
               error: { status: xhr.status, statusText: xhr.statusText, data: xhr.response }
             });
           };
@@ -136,7 +137,8 @@ export const serviceAPI = createApi({
         url: '/goods',
         method: 'PUT',
         body: data
-      })
+      }),
+      invalidatesTags: ['Goods']
     }),
     delProduct: build.mutation({
       query: (ids) => ({
@@ -239,7 +241,7 @@ export const emojiMart = createApi({
       query: () => `data`
     }),
     emojiI18n: build.query({
-      query: () => `data@latest/i18n/ru.json`
+      query: () => `data@latest/i18n/uk.json`
     })
   })
 });

@@ -44,22 +44,22 @@ const Header = () => {
           </div>
         </div>
         <span className={styles.text}>
-          BOT
+          ПАНЕЛЬ
           <br />
-          ADMIN
+          КЕРУВАННЯ
           <br />
-          PANNEL
+          БОТОМ
         </span>
       </Link>
       <NavigationTop />
       <Switch
-        labelLeft="Полное меню"
+        labelLeft="Повне меню"
         id="menupos-toggle"
         onChange={() => toggleMenu()}
         checked={menuFull}
       />
       <Switch
-        labelLeft="Темная тема"
+        labelLeft="Темна тема"
         id="dark-toggle"
         onChange={() => toggleTheme()}
         checked={themeDark}
@@ -75,7 +75,7 @@ const Header = () => {
         </a>
       </div>
       <a href="#" onClick={logOut} className={styles.exit}>
-        Выйти
+        Вийти
       </a>
     </header>
   );

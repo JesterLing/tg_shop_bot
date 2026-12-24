@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
 
 import Layout from '../../components/Layout/Layout';
 import useTitle from '../../hooks/useTitle';
@@ -11,8 +10,7 @@ import DataTable from '../../components/DataTable/DataTable';
 import { useGetGoodsQuery, useDelProductMutation } from '../../service/API';
 
 const GoodsPage = () => {
-  const { currency } = useSelector((state) => state.global.configs);
-  useTitle('Товары');
+  useTitle('Товари');
   const navigate = useNavigate();
 
   const { data, isLoading, isError, error } = useGetGoodsQuery();
@@ -30,9 +28,9 @@ const GoodsPage = () => {
 
   const editHandler = (e) => {
     if (!selectedRows || selectedRows.length === 0) {
-      setWarning('Не выбран ни один продукт');
+      setWarning('Виберіть товар');
     } else if (selectedRows.length > 1) {
-      setWarning('Для редактирования можно выбрать только один продукт');
+      setWarning('Для редагування виберіть лише один товар');
     } else {
       e.preventDefault();
       navigate(`/goods/${selectedRows[0]?.id}`, { replace: true });
@@ -41,7 +39,7 @@ const GoodsPage = () => {
 
   const deleteHandler = () => {
     if (selectedRows.length < 1) {
-      setWarning('Не выбран ни один продукт');
+      setWarning('Виберіть товар');
       return;
     }
     let ids = selectedRows.map((o) => o.id);
@@ -64,7 +62,7 @@ const GoodsPage = () => {
   const columns = useMemo(
     () => [
       {
-        Header: 'Продукт',
+        Header: 'Товар',
         accessor: 'pname',
         Cell: ({ row, value }) => {
           if (row.original.image !== null) {
@@ -90,51 +88,51 @@ const GoodsPage = () => {
         Aggregated: () => ' '
       },
       {
-        Header: 'Категория',
+        Header: 'Категорія',
         accessor: 'cname'
       },
       {
-        Header: 'Цена',
+        Header: 'Ціна',
         accessor: 'price',
-        Cell: ({ value }) => value + ' ' + currency + '.',
+        Cell: ({ value }) => `${Math.round(value)} ⭐`,
         aggregate: 'average',
-        Aggregated: ({ value }) => `Сред: ${Math.round(value * 100) / 100} ${currency}`
+        Aggregated: ({ value }) => `Середня ціна: ${Math.round(value)} ⭐`
       },
       {
-        Header: 'Количество',
+        Header: 'Кількість',
         accessor: 'quantity',
-        Cell: ({ value }) => (value ? value + ' шт.' : '-'),
+        Cell: ({ value }) => (value != null ? value + ' шт.' : 'Без обмежень'),
         aggregate: 'sum',
-        Aggregated: ({ value }) => `Всего: ${value}`
+        Aggregated: ({ value }) => `Усього: ${value}`
       },
       {
-        Header: 'Скидка',
+        Header: 'Знижка',
         accessor: 'dis_percent',
         Cell: ({ row, value }) => {
           if (value != null) {
             if (row.original.discount !== 0) {
-              return '> ' + row.original.discount + 'шт ' + value + '%';
+              return `від ${row.original.discount} шт. — ${value}%`;
             } else {
               return `${value}%`;
             }
           } else {
-            return 'Нет';
+            return 'Ні';
           }
         },
         aggregate: 'average',
-        Aggregated: ({ value }) => `Сред: ${Math.round(value * 100) / 100}%`
+        Aggregated: ({ value }) => `Середня знижка: ${Math.round(value * 100) / 100}%`
       },
       {
-        Header: 'Скрыт',
+        Header: 'Приховано',
         accessor: 'hide',
-        Cell: ({ value }) => (value ? 'Да' : 'Нет'),
+        Cell: ({ value }) => (value ? 'Так' : 'Ні'),
         aggregate: (values) => {
           let yes = 0;
           let no = 0;
           values.forEach((value) => (value ? yes++ : no++));
           return [yes, no];
         },
-        Aggregated: ({ value }) => `Да (${value[0]}) Нет (${value[1]})`
+        Aggregated: ({ value }) => `Так (${value[0]}) Ні (${value[1]})`
       }
     ],
     []
@@ -142,7 +140,7 @@ const GoodsPage = () => {
 
   const groupSwitch = (toggleGroupBy, toggleAllRowsExpanded) => (
     <Switch
-      labelLeft="Групировка по категории"
+      labelLeft="Групувати за категоріями"
       id="table_group"
       onChange={(e) => {
         toggleGroupBy('cname', !groupByCat);
@@ -161,37 +159,37 @@ const GoodsPage = () => {
       )}
       {isError && (
         <Alert type="danger" icon={true}>
-          {error.data.message}
+          {error.data?.message || 'Не вдалося завантажити товари.'}
         </Alert>
       )}
       {isDelError && (
         <Alert type="danger" icon={true}>
-          {delError.data.message}
+          {delError.data?.message || 'Не вдалося видалити товари.'}
         </Alert>
       )}
       {isLoading ? (
         <span className="spinner spinner-demo" id="load-main">
           <span></span>
         </span>
-      ) : (
+      ) : !isError && (
         <section>
           <div style={{ display: 'flex', gap: '5px' }}>
-            <Button text="Добавить" color="blue" icon="plus" onClick={addHandler}></Button>
+            <Button text="Додати" color="blue" icon="plus" onClick={addHandler}></Button>
             <Button
-              text="Редактировать"
+              text="Редагувати"
               color="blue"
               icon="pencil"
               onClick={editHandler}
               disabled={!data.length}></Button>
             <Button
-              text="Удалить"
+              text="Видалити"
               color="red"
               icon="trash"
               onClick={deleteHandler}
               disabled={!data.length}></Button>
           </div>
           {!data.length ? (
-            <p className="mt-20 mh-5">Похоже что товаров еще нет</p>
+            <p className="mt-20 mh-5">Товарів поки немає.</p>
           ) : (
             <DataTable
               columns={columns}

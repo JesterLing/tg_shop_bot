@@ -9,7 +9,7 @@ import Mailing from './Mailing';
 import { useDashboardInfoQuery } from '../../service/API';
 
 const DashboardPage = () => {
-  useTitle('Главная');
+  useTitle('Головна');
 
   const { data, isLoading, isError, error } = useDashboardInfoQuery();
 
@@ -17,7 +17,7 @@ const DashboardPage = () => {
     <Layout>
       {isError ? (
         <Alert type="danger" icon={true}>
-          {error.data.message}
+          {error.data?.message || 'Не вдалося завантажити дані.'}
         </Alert>
       ) : isLoading ? (
         <span className="spinner spinner-demo" id="load-main">

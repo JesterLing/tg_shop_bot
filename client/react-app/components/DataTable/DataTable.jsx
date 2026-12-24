@@ -47,7 +47,7 @@ const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = 
             {headerGroups.map(headerGroup => (
               <tr {...headerGroup.getHeaderGroupProps()}>
                 {headerGroup.headers.map(column => (
-                  <th className={`${column.canSort ? column.isSorted ? (column.isSortedDesc ? styles.sorting_desc : styles.sorting_asc) : styles.sorting : ''} ${column.className ? column.className: ''}`} {...column.getHeaderProps(column.getSortByToggleProps())}>
+                  <th className={`${column.canSort ? column.isSorted ? (column.isSortedDesc ? styles.sorting_desc : styles.sorting_asc) : styles.sorting : ''} ${column.className ? column.className: ''}`} {...column.getHeaderProps(column.getSortByToggleProps({ title: column.canSort ? 'Змінити сортування' : undefined }))}>
                     {column.render('Header')}
                   </th>
                 ))}
@@ -67,7 +67,7 @@ const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = 
                       cell.isGrouped ? (
                         // If it's a grouped cell, add an expander and row count { }
                         <>
-                          <span {...row.getToggleRowExpandedProps({ onClick : (e) => { e.stopPropagation(); row.toggleRowExpanded(); }, className: row.isExpanded ? (styles.expand + ' ' + styles.close) : (styles.expand + ' ' + styles.open)})}></span>
+                          <span {...row.getToggleRowExpandedProps({ title: row.isExpanded ? 'Згорнути групу' : 'Розгорнути групу', onClick : (e) => { e.stopPropagation(); row.toggleRowExpanded(); }, className: row.isExpanded ? (styles.expand + ' ' + styles.close) : (styles.expand + ' ' + styles.open)})}></span>
                           {cell.render('Cell')} ({row.subRows.length})
                         </>
                       ) : cell.isAggregated ? (
@@ -88,10 +88,10 @@ const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = 
           </tbody>
         </table>
         <div className={styles.bottomControls}>
-          <div>Выбрано: {Object.keys(state.selectedRowIds).length}</div>
+          <div>Вибрано: {Object.keys(state.selectedRowIds).length}</div>
           <div>
           <nav className="paging">
-            <div className={`prev pg-block${!canPreviousPage ? ' disabled' : ''}`} onClick={() => previousPage()}><a><i className="petalicon"></i>Пред</a></div>
+            <div className={`prev pg-block${!canPreviousPage ? ' disabled' : ''}`} onClick={() => previousPage()}><a><i className="petalicon"></i>Назад</a></div>
             <ul className="pg-list">
               { pageCount < 6 ?
                   <Fragment>
@@ -108,11 +108,11 @@ const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = 
               }
 
             </ul>
-            <div className={`next pg-block${!canNextPage ? ' disabled' : ''}`} onClick={() => nextPage()}><a>След<i className="petalicon"></i></a></div>
+            <div className={`next pg-block${!canNextPage ? ' disabled' : ''}`} onClick={() => nextPage()}><a>Далі<i className="petalicon"></i></a></div>
           </nav>
 
           </div>
-          <div>Показано {page.length} { data.length > page.length && <Fragment> из {data.length}</Fragment> }
+          <div>Показано {page.length} { data.length > page.length && <Fragment> із {data.length}</Fragment> }
           </div>
         </div>
       </div>

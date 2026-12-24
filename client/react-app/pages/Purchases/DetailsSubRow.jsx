@@ -1,52 +1,30 @@
 import React from 'react';
-import { useSelector } from 'react-redux';
 
 import Button from '../../components/UI/Button';
 import { formatBytes } from '../../components/Utils';
-import CrystalPay from './PayInfo/CrystalPay';
-import Qiwi from './PayInfo/Qiwi';
-import Coinbase from './PayInfo/Coinbase';
 import { useGetPurchQuery, useGetPaymentQuery } from '../../service/API';
 
 import styles from './DetailsSubRow.module.less';
 
 const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
-  const { type, currency } = useSelector((state) => state.global.configs);
+  const { payment } = row.original;
   const {
     data: purch,
     isLoading: isPurchLoading,
     isError: isPurchError,
     error: purchError
   } = useGetPurchQuery(row.original.id);
-  const {
-    data: pay,
-    isLoading: isPayLoading,
-    isUninitialized: isUinit,
-    isError: isPayError,
-    error: payError
-  } = useGetPaymentQuery(row.original.payment.id, { skip: !row.original.payment.id });
+  const { data: paymentDetails, isLoading: isPayLoading, error: payError } = useGetPaymentQuery(
+    payment?.id,
+    { skip: !payment?.id || (payment.amount != null && !!payment.telegram_payment_charge_id) }
+  );
+  const pay = paymentDetails ?? payment;
 
   if (isPurchLoading || isPayLoading) {
     return (
       <tr>
         <td />
-        <td colSpan={visibleColumns.length - 1}>Загрузка...</td>
-      </tr>
-    );
-  }
-  if (isPurchError) {
-    return (
-      <tr>
-        <td />
-        <td colSpan={visibleColumns.length - 1}>{purchError.data?.message}</td>
-      </tr>
-    );
-  }
-  if (isPayError) {
-    return (
-      <tr>
-        <td />
-        <td colSpan={visibleColumns.length - 1}>{payError.data?.message}</td>
+        <td colSpan={visibleColumns.length - 1}>Завантаження…</td>
       </tr>
     );
   }
@@ -54,16 +32,18 @@ const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
     <tr>
       <td />
       <td colSpan={visibleColumns.length - 1}>
-        {purch.length ? (
+        {isPurchError ? (
+          purchError.data?.message || 'Не вдалося завантажити товари з цієї покупки.'
+        ) : purch?.length ? (
           <table className={styles.internal}>
             <thead>
               <tr>
-                <th scope="col">Категория</th>
+                <th scope="col">Категорія</th>
                 <th scope="col">Товар</th>
-                <th scope="col">Кол-во</th>
-                <th scope="col">Скидка</th>
-                <th scope="col">Цена</th>
-                {!!type && <th scope="col">Содержимое</th>}
+                <th scope="col">Кількість</th>
+                <th scope="col">Знижка</th>
+                <th scope="col">Ціна</th>
+                <th scope="col">Вміст</th>
               </tr>
             </thead>
             <tbody>
@@ -72,13 +52,9 @@ const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
                 if (row.content_type === 'FILE') {
                   con = (
                     <ul>
-                      {row.content.map((file, ix) => (
+                      {row.content?.map((file, ix) => (
                         <li key={ix}>
-                          <div>
-                            <a href={file.path} target="_blank">
-                              {file.name}
-                            </a>
-                          </div>
+                          <div>{file.name}</div>
                           <div>{formatBytes(file.size)}</div>
                         </li>
                       ))}
@@ -90,45 +66,35 @@ const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
                     <td>{row.category}</td>
                     <td>{row.product}</td>
                     <td>{row.quantity}</td>
+                    <td>{row.dis_percent ? `${row.dis_percent}%` : '—'}</td>
+                    <td>{Math.round(row.price)} ⭐</td>
                     <td>
-                      {row.discount}
-                      {row.dis_percent}
+                      <Button
+                        icon="eye"
+                        color="blue"
+                        hollow={true}
+                        compact={true}
+                        title="Переглянути вміст"
+                        onClick={() => setContentModal({ visible: true, content: con })}
+                      />
                     </td>
-                    <td>
-                      {row.price}
-                      {currency}.
-                    </td>
-                    {!!type && (
-                      <td>
-                        <Button
-                          icon="eye"
-                          color="blue"
-                          hollow={true}
-                          compact={true}
-                          onClick={() => setContentModal({ visible: true, content: con })}
-                        />
-                      </td>
-                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
         ) : (
-          'Нет данных для отображения'
+          'Виданих товарів немає.'
         )}
 
-        {!isUinit && pay.service != 0 && (
+        {payError && (
+          <p>{payError.data?.message || 'Не вдалося завантажити дані платежу.'}</p>
+        )}
+        {pay?.amount != null && (
           <div className="row mt-20">
+            <div className="col-2">Сума платежу: {Math.round(pay.amount)} ⭐</div>
             <div className="col-2">
-              {(pay.service === 1 && <CrystalPay info={pay.additionally} />) ||
-                (pay.service === 2 && <Qiwi info={pay.additionally} />) ||
-                (pay.service === 3 && <Coinbase info={pay.additionally} />)}
-            </div>
-            <div className="col-2">
-              <ul>
-                <li>Последняя проверка: {pay.last_check}</li>
-              </ul>
+              Ідентифікатор платежу: {pay.telegram_payment_charge_id || '—'}
             </div>
           </div>
         )}

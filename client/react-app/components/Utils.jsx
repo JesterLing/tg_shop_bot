@@ -1,12 +1,12 @@
 import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
 export const formatBytes = (bytes, decimals = 2) => {
-  if (!+bytes) return '0 Bytes';
+  if (!+bytes) return '0 Б';
   const k = 1024;
   const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+  const sizes = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ', 'ПБ', 'ЕБ', 'ЗБ', 'ЙБ'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 };
@@ -25,14 +25,8 @@ export const delCookies = () => {
 };
 
 export const ProtectedLayout = ({ children }) => {
-  const navigate = useNavigate();
   const { isAuth } = useSelector((state) => state.global);
-  useEffect(() => {
-    if (!isAuth) {
-      return navigate('/');
-    }
-  }, []);
-  return children;
+  return isAuth ? children : <Navigate to="/" replace />;
 };
 
 export const PublicLayout = ({ children }) => {
@@ -52,7 +46,7 @@ export const ConditionalWrapper = ({ condition, wrapper, children }) => {
 };
 
 export const formatTimesmap = (timesmap) => {
-  return new Intl.DateTimeFormat('default', {
+  return new Intl.DateTimeFormat('uk-UA', {
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',

@@ -26,8 +26,8 @@ const UploadFiles = ({ files, setFiles }) => {
     for (var i = 0; i < e.target.files.length; i++) {
       formData.append('files[]', e.target.files[i]);
     }
-    const data = await upload(formData).unwrap();
-    if (data.type == 'success') {
+    const { data } = await upload(formData);
+    if (data?.type == 'success') {
       setFiles(files.concat(data.update));
     }
   };
@@ -37,8 +37,8 @@ const UploadFiles = ({ files, setFiles }) => {
       <Upload
         inputRef={inputRef}
         fileRef={filesRef}
-        error={error}
-        name="Файлы"
+        error={isError && (error.data?.message || 'Не вдалося завантажити файли.')}
+        name="Файли"
         id="files"
         onChange={onChangeHandler}
         multiple={true}
@@ -49,7 +49,7 @@ const UploadFiles = ({ files, setFiles }) => {
           <span className="spinner spinning">
             <span></span>
           </span>{' '}
-          Загрузка... [{uploadProgress}%]
+          Завантаження… [{uploadProgress}%]
         </div>
       )}
       {isLoading && uploadProgress == 100 && (
@@ -57,16 +57,16 @@ const UploadFiles = ({ files, setFiles }) => {
           <span className="spinner spinning">
             <span></span>
           </span>{' '}
-          Обработка...
+          Обробка…
         </div>
       )}
       <ul>
         {files.map((file, index) => (
           <li key={index} style={{ listStyle: 'decimal' }}>
             <div>
-              <a href={file?.path} target="_blank" rel="noreferrer" style={{ marginRight: '10px' }}>
+              <span style={{ marginRight: '10px' }}>
                 {file?.name}
-              </a>
+              </span>
               <Button
                 icon="trash"
                 color="red"

@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -6,229 +6,137 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import Layout from '../../components/Layout/Layout';
 import useTitle from '../../hooks/useTitle';
 import Alert from '../../components/UI/Alert';
-import Checkbox from '../../components/UI/Checkbox';
 import Input from '../../components/UI/Input';
 import LoadingButton from '../../components/UI/LoadingButton';
-import Select from '../../components/UI/Select';
 import Switch from '../../components/UI/Switch';
 import Tab from '../../components/UI/Tab';
 import TabsWrapper from '../../components/UI/TabsWrapper';
 import { useGetSettingsQuery, useSetSettingsMutation } from '../../service/API';
-import { useActions } from '../../hooks/useActions';
 import AdminsEdit from './AdminsEdit';
 
 const SettingsPage = () => {
-  useTitle('Настройки');
-  const { setConfigs } = useActions();
+  useTitle('Налаштування');
   const { data, isLoading, isError, error } = useGetSettingsQuery();
-  const [
-    save,
-    {
-      isLoading: isSaveLoading,
-      isUninitialized: isSaveInit,
-      isError: isSaveError,
-      error: saveError
-    }
-  ] = useSetSettingsMutation();
+  const [save, { isLoading: isSaveLoading, isSuccess, error: saveError }] = useSetSettingsMutation();
+  const [successSave, setSuccessSave] = useState(false);
 
   const schema = yup.object().shape({
-    api_key: yup.string().required(),
-    bot_username: yup.string().required(),
-    currency: yup.number().required(),
-    greetings: yup.string().required(),
-    success_order: yup.string().required(),
-    type: yup.bool().required(),
-    service: yup.bool().required(),
-    pay_coinbase: yup.bool().required(),
-    pay_crystalpay: yup.bool().required(),
-    pay_delivery: yup.bool().required(),
-    pay_qiwi: yup.bool().required(),
-    //coinbase_key: yup.string().nullable().when('pay_coinbase', { is: true, then: (schema) => schema.required() }),
-    crystalpay_login: yup
-      .string()
-      .nullable()
-      .when('pay_crystalpay', { is: true, then: (schema) => schema.required() }),
-    crystalpay_key: yup
-      .string()
-      .nullable()
-      .when('pay_crystalpay', { is: true, then: (schema) => schema.required() }),
-    qiwi_private_key: yup
-      .string()
-      .nullable()
-      .when('pay_qiwi', { is: true, then: (schema) => schema.required() })
+    api_key: yup.string().trim(),
+    bot_username: yup.string().trim().required('Вкажіть ім’я бота'),
+    greetings: yup.string().required('Введіть текст привітання'),
+    success_order: yup.string().required('Введіть повідомлення після покупки'),
+    terms: yup.string(),
+    low_stock_threshold: yup
+      .number()
+      .typeError('Введіть ціле число від 0')
+      .integer('Введіть ціле число')
+      .min(0, 'Поріг не може бути від’ємним')
+      .required('Вкажіть поріг малого залишку'),
+    service: yup.bool().required('Вкажіть режим роботи бота')
   });
 
   const {
     control,
     handleSubmit,
     reset,
-    watch,
-    formState: { errors, touchedFields }
+    setValue,
+    formState: { errors }
   } = useForm({
-    defaultValues: {
-      api_key: '',
-      bot_username: '',
-      currency: 0,
-      greetings: '',
-      success_order: '',
-      type: '0',
-      service: 0,
-      pay_coinbase: 0,
-      pay_crystalpay: 0,
-      pay_delivery: 0,
-      pay_qiwi: 0,
-      // coinbase_key: '',
-      crystalpay_login: '',
-      crystalpay_key: '',
-      qiwi_private_key: ''
-    },
     mode: 'onChange',
     resolver: yupResolver(schema)
   });
 
-  const watchType = watch('type');
-  const [typeChange, setTypeChange] = useState({
-    api_key: 'password',
-    coinbase_key: 'password',
-    crystalpay_key: 'password',
-    qiwi_private_key: 'password'
-  });
-  const [isSaveAnimationComplite, setSaveAnimationComplite] = useState(false);
-
-  const onSubmitHandler = (data) => {
-    save(data)
-      .unwrap()
-      .then((result) => {
-        if (result.type == 'success' && result.update) {
-          setConfigs(result.update);
-        }
-      });
+  const onSubmitHandler = ({ api_key, ...settings }) => {
+    if (api_key) settings.api_key = api_key;
+    save(settings);
   };
-  useEffect(() => {
-    if (!isSaveError && !isSaveInit) {
-      setSaveAnimationComplite(true);
-      const ftimer = setTimeout(() => {
-        setSaveAnimationComplite(false);
-      }, 1000);
-      return () => clearTimeout(ftimer);
-    }
-  }, [isSaveLoading]);
 
   useEffect(() => {
-    if (!isError) {
-      reset(data);
+    if (isSuccess) {
+      setValue('api_key', '');
+      setSuccessSave(true);
+      const timer = setTimeout(() => setSuccessSave(false), 1000);
+      return () => clearTimeout(timer);
     }
-  }, [isLoading]);
+    setSuccessSave(false);
+  }, [isSuccess, setValue]);
+
+  useEffect(() => {
+    if (data) {
+      reset({
+        api_key: '',
+        bot_username: data.bot_username ?? '',
+        greetings: data.greetings ?? '',
+        success_order: data.success_order ?? '',
+        terms: data.terms ?? '',
+        low_stock_threshold: data.low_stock_threshold ?? 3,
+        service: Boolean(Number(data.service))
+      });
+    }
+  }, [data, reset]);
 
   return (
     <Layout>
       {isError && (
         <Alert type="danger" icon={true}>
-          {error.data.message}
+          {error.data?.message || 'Не вдалося завантажити налаштування.'}
         </Alert>
       )}
-      {isSaveError && (
+      {saveError && (
         <Alert type="danger" icon={true}>
-          {saveError.data.message}
+          {saveError.data?.message || 'Не вдалося зберегти налаштування.'}
         </Alert>
       )}
       {isLoading ? (
         <span className="spinner spinning">
           <span></span>
         </span>
-      ) : (
+      ) : !isError && (
         <section>
-          <form onSubmit={handleSubmit(onSubmitHandler)}>
-            <div className="row p-15">
-              <div className="col-2 p-10">
-                <Controller
-                  name="type"
-                  control={control}
-                  render={({ field: { onChange, value, onBlur } }) => (
-                    <input
-                      className="radiobox"
-                      type="radio"
-                      value="1"
-                      id="modeDigital"
-                      checked={value ? true : false}
-                      onChange={(e) => onChange(true)}
-                      onBlur={onBlur}
-                    />
-                  )}
-                />
-                <label htmlFor="modeDigital">
-                  Бот цифровых товаров (без корзины)
-                  <br />
-                  Например: ключи, аккаунты, логи, курсы, все что можно выдать в виде текста или
-                  файла
-                </label>
-              </div>
-              <div className="col-2 p-10">
-                <Controller
-                  name="type"
-                  control={control}
-                  render={({ field: { onChange, value, onBlur } }) => (
-                    <input
-                      className="radiobox"
-                      type="radio"
-                      value="0"
-                      id="modeReal"
-                      checked={value ? false : true}
-                      onChange={(e) => onChange(false)}
-                      onBlur={onBlur}
-                    />
-                  )}
-                />
-                <label htmlFor="modeReal">
-                  Бот физических товаров (с корзиной)
-                  <br />
-                  Например: табак, пицца, суши, все что можно доставлять или забрать самовывозом
-                </label>
-              </div>
-            </div>
+          <form noValidate onSubmit={handleSubmit(onSubmitHandler)}>
+            {(errors.greetings || errors.success_order) && (
+              <Alert type="danger" icon={true}>
+                {errors.greetings?.message || errors.success_order?.message}
+              </Alert>
+            )}
             <TabsWrapper style="tab-style-02">
-              <Tab label="Основные" icon="cog">
+              <Tab label="Основні" icon="cog">
                 <Controller
                   name="api_key"
                   control={control}
-                  render={({ field: { onChange, value, onBlur }, fieldState: { error } }) => (
+                  render={({ field, fieldState: { error } }) => (
                     <Input
                       id="api_key"
-                      label="Токен телеграм бота"
+                      label="Токен Telegram-бота"
                       caption={
-                        <span>
-                          Узнать как получить можно{' '}
+                        data.api_key_set ? (
+                          'Токен уже задано. Щоб залишити його без змін, не заповнюйте це поле.'
+                        ) : (
                           <a
                             href="https://core.telegram.org/bots/features#creating-a-new-bot"
-                            target="_blank">
-                            здесь
+                            target="_blank"
+                            rel="noreferrer">
+                            Як отримати токен
                           </a>
-                        </span>
+                        )
                       }
-                      type={typeChange.api_key}
+                      type="password"
+                      autoComplete="new-password"
                       error={error?.message}
-                      value={atob(value)}
-                      onChange={(e) => {
-                        onChange(btoa(e.target.value));
-                      }}
-                      onBlur={(e) => {
-                        setTypeChange({ ...typeChange, api_key: 'password' });
-                        onBlur();
-                      }}
-                      onFocus={(e) => setTypeChange({ ...typeChange, api_key: 'text' })}
+                      {...field}
                     />
                   )}
                 />
                 <Controller
                   name="bot_username"
                   control={control}
-                  render={({ field: { ref, ...rest }, fieldState: { error } }) => (
+                  render={({ field, fieldState: { error } }) => (
                     <Input
                       id="bot_username"
-                      label="Имя телеграм бота"
+                      label="Ім’я Telegram-бота"
                       addon="@"
                       error={error?.message}
-                      {...rest}
+                      {...field}
                     />
                   )}
                 />
@@ -238,180 +146,60 @@ const SettingsPage = () => {
                   render={({ field: { value, onChange } }) => (
                     <Switch
                       id="service"
-                      labelTop="Поставить бота на обслуживание"
-                      labelRight="Обслуживание"
+                      labelTop="Режим роботи бота"
+                      labelRight="Режим обслуговування"
                       onChange={(e) => onChange(e.target.checked)}
                       checked={value}
                     />
                   )}
                 />
-                <div className="from-group">
-                  <label className="form-label" htmlFor="currency">
-                    Валюта
-                  </label>
-                  <Controller
-                    name="currency"
-                    control={control}
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <Select
-                        id="category"
-                        options={[
-                          { value: 980, label: 'грн (UAH)' },
-                          { value: 643, label: 'руб (RUB)' },
-                          { value: 840, label: '$ (USD)' }
-                        ]}
-                        selected={value}
-                        callback={(e) => {
-                          onChange(Number(e));
-                          onBlur();
-                        }}
-                      />
-                    )}
-                  />
-                  <p className="form-caption">
-                    Если у вас уже есть товары или покупки они будут сконвертированы относительно
-                    текущего курса. Источники курса API Tinkoff, Privatbank. Операция конвертации
-                    может занять некоторое время.{' '}
-                  </p>
-                </div>
+                <Controller
+                  name="low_stock_threshold"
+                  control={control}
+                  render={({ field, fieldState: { error } }) => (
+                    <Input
+                      id="low_stock_threshold"
+                      label="Поріг малого залишку"
+                      type="number"
+                      min={0}
+                      step={1}
+                      error={error?.message}
+                      {...field}
+                    />
+                  )}
+                />
                 <AdminsEdit />
               </Tab>
-              <Tab label="Методы оплаты" icon="credit-card">
-                {!watchType ? (
-                  <Fragment>
-                    <h5 className="mt-20">Оплата при получении</h5>
+              <Tab label="Повідомлення" icon="credit-tag">
+                {[
+                  ['greetings', 'Привітання після запуску бота (/start)'],
+                  ['success_order', 'Повідомлення після покупки'],
+                  ['terms', 'Умови продажу']
+                ].map(([name, label]) => (
+                  <div className="form-group" key={name}>
+                    <label className="form-label" htmlFor={name}>
+                      {label}
+                    </label>
                     <Controller
-                      name="pay_delivery"
+                      name={name}
                       control={control}
-                      render={({ field: { value, onChange } }) => (
-                        <Checkbox
-                          id="cashPayment"
-                          label="Включить"
-                          checked={value}
-                          onChange={(e) => onChange(e.target.checked)}
-                        />
+                      render={({ field }) => (
+                        <textarea id={name} className="input" rows={3} {...field}></textarea>
                       )}
                     />
-                  </Fragment>
-                ) : (
-                  ''
-                )}
-                <h5 className="mt-20">QIWI</h5>
-                <Controller
-                  name="pay_qiwi"
-                  control={control}
-                  render={({ field: { value, onChange } }) => (
-                    <Checkbox
-                      id="qiwiPayment"
-                      label="Включить"
-                      checked={value}
-                      onChange={(e) => onChange(e.target.checked)}
-                    />
-                  )}
-                />
-                <Controller
-                  name="qiwi_private_key"
-                  control={control}
-                  render={({ field: { onChange, value, onBlur }, fieldState: { error } }) => (
-                    <Input
-                      id="qiwiKey"
-                      placeholder="Key"
-                      type={typeChange.qiwi_private_key}
-                      error={error?.message}
-                      value={atob(value)}
-                      onChange={(e) => {
-                        onChange(btoa(e.target.value));
-                      }}
-                      onBlur={(e) => {
-                        setTypeChange({ ...typeChange, qiwi_private_key: 'password' });
-                        onBlur();
-                      }}
-                      onFocus={(e) => setTypeChange({ ...typeChange, qiwi_private_key: 'text' })}
-                    />
-                  )}
-                />
-                <h5 className="mt-10">Crystalpay</h5>
-                <Controller
-                  name="pay_crystalpay"
-                  control={control}
-                  render={({ field: { value, onChange } }) => (
-                    <Checkbox
-                      id="crystalPayment"
-                      label="Включить"
-                      checked={value}
-                      onChange={(e) => onChange(e.target.checked)}
-                    />
-                  )}
-                />
-                <Controller
-                  name="crystalpay_login"
-                  control={control}
-                  render={({ field: { ref, ...rest }, fieldState: { error } }) => (
-                    <Input
-                      id="crystalpayLogin"
-                      placeholder="Login"
-                      error={error?.message}
-                      {...rest}
-                    />
-                  )}
-                />
-                <Controller
-                  name="crystalpay_key"
-                  control={control}
-                  render={({ field: { onChange, value, onBlur }, fieldState: { error } }) => (
-                    <Input
-                      id="crystalpay_key"
-                      placeholder="Key"
-                      type={typeChange.crystalpay_key}
-                      error={error?.message}
-                      value={atob(value)}
-                      onChange={(e) => {
-                        onChange(btoa(e.target.value));
-                      }}
-                      onBlur={(e) => {
-                        setTypeChange({ ...typeChange, crystalpay_key: 'password' });
-                        onBlur();
-                      }}
-                      onFocus={(e) => setTypeChange({ ...typeChange, crystalpay_key: 'text' })}
-                    />
-                  )}
-                />
-              </Tab>
-              <Tab label="Интерфейс" icon="credit-tag">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="greetings">
-                    Текст приветствия после запуска бота (/start)
-                  </label>
-                  <Controller
-                    name="greetings"
-                    control={control}
-                    render={({ field }) => (
-                      <textarea id="description" className="input" rows={3} {...field}></textarea>
-                    )}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="success_order">
-                    Текст после успешно совершенной покупки
-                  </label>
-                  <Controller
-                    name="success_order"
-                    control={control}
-                    render={({ field }) => (
-                      <textarea id="description" className="input" rows={3} {...field}></textarea>
-                    )}
-                  />
-                </div>
+                  </div>
+                ))}
               </Tab>
             </TabsWrapper>
             <LoadingButton
-              text="Сохранить"
+              text="Зберегти"
               color="green"
               icon="save"
               className="align-right"
               type="submit"
+              disabled={isSaveLoading}
               loading={isSaveLoading}
-              success={isSaveAnimationComplite}
+              success={successSave}
             />
           </form>
         </section>

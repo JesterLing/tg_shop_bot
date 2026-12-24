@@ -1,11 +1,11 @@
 import { createListenerMiddleware, isAnyOf } from "@reduxjs/toolkit";
 
-import { auth, deauth, setConfigs, toggleTheme, toggleMenu } from "./reducers/globalSlice";
+import { auth, deauth, toggleTheme, toggleMenu } from "./reducers/globalSlice";
 
 export const localStorageMiddleware = createListenerMiddleware();
 
 localStorageMiddleware.startListening({
-  matcher: isAnyOf(auth, deauth, setConfigs, toggleTheme, toggleMenu),
+  matcher: isAnyOf(auth, deauth, toggleTheme, toggleMenu),
   effect: (action, listenerApi) => 
     localStorage.setItem('state', JSON.stringify((listenerApi.getState()).global))
 });

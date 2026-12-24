@@ -8,28 +8,27 @@ import Alert from "../../components/UI/Alert";
 
 const Mailing = () => {
     const [mailing, setMailing] = useState('');
-    const [message, setMessage] = useState('');
     const emojiBtnRef = useRef(null);
-    const [send, { isLoading, isError, error }] = useMailingMutation();
+    const [send, { isLoading, isError, error, data }] = useMailingMutation();
 
     const handleSubmit = () => {
         if(mailing) {
-            send({'message': mailing}).unwrap().then(result => {
-                if (result.type == 'success') {
-                  setMessage(result.message);
-                }
-            });
+            send({ message: mailing });
         }
     } 
 
     return (
         <div>
-            <h4 className="mt-20">Рассылка</h4>
-            { (isError || message) && <Alert type={`${isError ? "danger" : "okay"}`} icon={true} delay={5000}>{error}{message}</Alert> }
+            <h4 className="mt-20">Розсилка</h4>
+            {(isError || data) && (
+                <Alert type={isError || data.type === 'error' ? 'danger' : 'okay'} icon={true} delay={5000}>
+                    {error?.data?.message || data?.message || (data?.type === 'success' ? 'Розсилку розпочато.' : 'Не вдалося розпочати розсилку.')}
+                </Alert>
+            )}
             <div className="row">
                 <div className="col-2">
                     <div className="form-group">
-                        <label className="form-label" htmlFor="mailing">Сообщение</label>
+                        <label className="form-label" htmlFor="mailing">Повідомлення</label>
                         <div className={styles.textareaWrapper}>
                             <textarea className="input" name="mailing" id="mailing" rows={8} value={mailing} onChange={(e) => setMailing(e.target.value)}></textarea>
                             <div className={styles.emojiBtn} ref={emojiBtnRef}>
@@ -43,22 +42,22 @@ const Mailing = () => {
                         </div>
                         <p className="form-caption">
                             &lt;i&gt;курсив&lt;/i&gt; - <i>курсив</i><br />
-                            &lt;b&gt;жирный&lt;/b&gt; - <b>жирный</b><br />
-                            &lt;u&gt;подчеркнутый&lt;/u&gt; - <u>подчеркнутый</u><br />
-                            &lt;s&gt;зачеркнутый&lt;/s&gt; - <s>зачеркнутый</s><br />
-                            &lt;a href="http://www.example.com/"&gt;ссылка&lt;/a&gt; - <a href="http://www.example.com/" target="_blank">ссылка</a><br />
-                            {`{NAME}`} - будет вставлено имя пользователя<br />
-                            {`{USER_TELEGRAM_ID}`} - будет вставлено ID пользователя
+                            &lt;b&gt;жирний&lt;/b&gt; - <b>жирний</b><br />
+                            &lt;u&gt;підкреслений&lt;/u&gt; - <u>підкреслений</u><br />
+                            &lt;s&gt;закреслений&lt;/s&gt; - <s>закреслений</s><br />
+                            &lt;a href="http://www.example.com/"&gt;посилання&lt;/a&gt; - <a href="http://www.example.com/" target="_blank">посилання</a><br />
+                            {`{NAME}`} - ім’я користувача<br />
+                            {`{USER_TELEGRAM_ID}`} - ідентифікатор користувача
                         </p>
                     </div>
                 </div>
                 <div className="col-2">
-                    <div className="form-label">Предпросмотр</div>
+                    <div className="form-label">Попередній перегляд</div>
                     <div className={styles.preview} dangerouslySetInnerHTML={{__html: mailing.replace(/\r\n|\r|\n/g,"<br />")}}></div>
                 </div>
                 <div className="col-1">
                     <div className="form-group" style={{ textAlign: 'right' }}>
-                        <Button text="Отправить" color="blue" onClick={handleSubmit} disabled={isLoading}/>
+                        <Button text="Надіслати" color="blue" onClick={handleSubmit} disabled={isLoading}/>
                     </div>
                 </div>
             </div>

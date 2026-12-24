@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { useFirstStartQuery } from '../../service/API';
@@ -7,70 +7,55 @@ import Alert from '../../components/UI/Alert';
 import useTitle from '../../hooks/useTitle';
 import StepOne from './StepOne';
 import StepTwo from './StepTwo';
-import StepThree from './StepThree';
 
 import './Welcome.less';
 
 const Welcome = () => {
-  useTitle('Первоначальная настройки бота');
+  useTitle('Початкове налаштування бота');
   const [step, setStep] = useState(1);
-  const { data, isLoading, isFetching, isError, error } = useFirstStartQuery(step, {
-    pollingInterval: step == 2 ? 5000 : 0
-  });
-
-  const nextStep = () => {
-    setStep(step + 1);
-  };
-
-  const prevStep = () => {
-    setStep(step - 1);
-  };
-
-  const Steps = useMemo(
-    () => [
-      { label: 'Имя и токен', form: <StepOne fill={data} nextStep={nextStep} /> },
-      {
-        label: 'Администратор',
-        form: (
-          <StepTwo fill={data} isFetching={isFetching} prevStep={prevStep} nextStep={nextStep} />
-        )
-      },
-      { label: 'Тип бота', form: <StepThree fill={data} prevStep={prevStep} /> }
-    ],
-    [data, isFetching]
+  const [setup, setSetup] = useState({ setup_code: '', bot_username: '' });
+  const { currentData, isFetching, error } = useFirstStartQuery(
+    { step, setup_code: setup.setup_code },
+    { skip: step === 1, pollingInterval: 5000 }
   );
 
-  if (!isLoading && !isError) {
-    if (data?.type == 'redirect') {
-      return <Navigate to={`${data.url ? data.url : '/'}`} />;
-    }
+  const nextStep = ({ setup_code, bot_username }) => {
+    setSetup({ setup_code, bot_username });
+    setStep(2);
+  };
+
+  if (currentData?.type === 'redirect') {
+    return <Navigate to={currentData.url || '/'} replace />;
   }
 
   return (
     <div className="container welcome-container">
       <div className="welcome-center">
-        <h2>Приветствую смотрящих, приступим к настройке!</h2>
-        {isError && (
+        <h2>Налаштуймо вашого бота</h2>
+        {error && (
           <Alert type="danger" icon={true}>
-            {error?.data?.message}
+            {error.data?.message || 'Не вдалося завантажити список користувачів.'}
           </Alert>
         )}
         <ul className="form-stepper">
-          {Steps.map((st, i) => (
+          {['Дані бота', 'Адміністратори'].map((label, i) => (
             <li className={`${step > i + 1 ? 'finish' : step == i + 1 ? 'active' : ''}`} key={i}>
               <span className="form-stepper-circle">
                 <span>{i + 1}</span>
               </span>
-              <div className="label">{st.label}</div>
+              <div className="label">{label}</div>
             </li>
           ))}
         </ul>
-        {isLoading && step != 2 ? (
-          <span className="spinner spinning">
-            <span></span>
-          </span>
+        {step === 1 ? (
+          <StepOne setup={setup} nextStep={nextStep} />
         ) : (
-          Steps.at(step - 1).form
+          <StepTwo
+            users={currentData?.data?.users || []}
+            setupCode={setup.setup_code}
+            isFetching={isFetching}
+            prevStep={() => setStep(1)}
+          />
         )}
       </div>
     </div>
