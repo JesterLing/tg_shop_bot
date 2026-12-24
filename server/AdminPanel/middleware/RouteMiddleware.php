@@ -38,7 +38,7 @@ class RouteMiddleware
 
                 if (!empty($routeInfo[2])) $request = $request->withQueryParams($routeInfo[2]);
 
-                $private = $routeInfo[1][2];
+                $private = $routeInfo[1][2] ?? null;
                 if (isset($private)) array_pop($routeInfo[1]);
 
                 $request = $request->withAttribute('handler', $routeInfo[1]);

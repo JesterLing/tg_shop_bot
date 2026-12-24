@@ -4,18 +4,13 @@ namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use Longman\TelegramBot\Commands\SystemCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Exception\TelegramException;
 use Longman\TelegramBot\Request;
 
 use TelegramBot\InlineKeyboardPagination\Exceptions\InlineKeyboardPaginationException;
 use TelegramBot\InlineKeyboardPagination\InlineKeyboardPagination;
 
 use AdminPanel\Model\Purchases;
-use AdminPanel\Model\Files;
 
-/**
- * Создание, выдача и просмотр всех заказов
- */
 class OrdersCommand extends SystemCommand
 {
     protected $name = 'orders';
@@ -28,14 +23,14 @@ class OrdersCommand extends SystemCommand
         if ($this->getCallbackQuery() !== null) {
             $params = InlineKeyboardPagination::getParametersFromCallbackData($this->getCallbackQuery()->getData());
             $hst = Purchases::getWithPositionsByUserID($this->getCallbackQuery()->getFrom()->getId());
+            if (!$hst) return Request::emptyResponse();
             $data = [
                 'chat_id'    => $this->getCallbackQuery()->getMessage()->getChat()->getId(),
                 'message_id' => $this->getCallbackQuery()->getMessage()->getMessageId(),
                 'parse_mode' => 'html',
                 'disable_web_page_preview' => true,
             ];
-            if ($pagination = $this->getInlineKeyboardHistory($hst, $params['np'])) {
-                if ($this->getConfig('type')) $data['reply_markup']['inline_keyboard'][][] = ['text' => "\xF0\x9F\x93\x84 Посмотреть товар повторно", 'callback_data' => 'c=go&id=' . $pagination['items'][0]['id']];
+            if ($pagination = $this->getInlineKeyboardHistory($hst, $params['np'] ?? 1)) {
                 if (count($pagination['keyboard']) > 1) $data['reply_markup']['inline_keyboard'][] = $pagination['keyboard'];
             }
 
@@ -47,12 +42,11 @@ class OrdersCommand extends SystemCommand
                 return $this->replyToChat("Заказов еще не было");
             }
             if ($pagination = $this->getInlineKeyboardHistory($hst)) {
-                if ($this->getConfig('type')) $keyboard['inline_keyboard'][][] = ['text' => "\xF0\x9F\x93\x84 Посмотреть товар повторно", 'callback_data' => 'c=go&id=' . $pagination['items'][0]['id']];
                 if (count($pagination['keyboard']) > 1) $keyboard['inline_keyboard'][] = $pagination['keyboard'];
                 return $this->replyToChat($this->buildMessage($pagination['items']), [
                     'parse_mode' => 'html',
                     'disable_web_page_preview' => true,
-                    'reply_markup' => $keyboard,
+                    'reply_markup' => $keyboard ?? null,
                 ]);
             }
         }
@@ -78,32 +72,29 @@ class OrdersCommand extends SystemCommand
                 $message .= "\n\xF0\x9F\x93\xB1 Номер: " . $row['number'];
             }
 
-            $message .= "\n";
-
-            $amount = 0;
+            $message .= "\n\nСтатус: " . $row['status'];
             foreach ($row['positions'] as $pos) {
                 $discount = 0;
-                $message .= "\n" . $pos['product'] . ' | ' . $pos['price'] . ' ' . $this->getConfig('currency') . '. | x' . $pos['quantity'] . ' шт.';
+                $message .= "\n" . htmlspecialchars($pos['product']) . ' | ' . $pos['price'] . ' ⭐. | x' . $pos['quantity'] . ' шт.';
                 if (!is_null($pos['dis_percent']) && !is_null($pos['discount'])) {
                     if ($pos['quantity'] >= $pos['discount']) {
-                        $discount = round(($pos['price'] / 100) * $pos['dis_percent']);
+                        $discount = intdiv($pos['price'] * $pos['dis_percent'] + 50, 100);
                         $message .= " \xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $pos['dis_percent'] . '%';
                     }
                 }
-                $amount += ($pos['price'] - $discount) * $pos['quantity'];
-                $message .= ' = ' . ($pos['price'] - $discount) * $pos['quantity'] . ' ' . $this->getConfig('currency') . ".";
+                $message .= ' = ' . ($pos['price'] - $discount) * $pos['quantity'] . ' ⭐.';
             }
-            $message .= "\n\n\xF0\x9F\x92\xB0 Итоговая сумма: " . $amount . ' ' . $this->getConfig('currency') . '.';
+            $message .= "\n\n\xF0\x9F\x92\xB0 Итоговая сумма: " . $row['sum'] . ' ⭐.';
         }
         return $message;
     }
 
     private function getInlineKeyboardHistory(array $items, $page = 1)
     {
-        $ikp = new InlineKeyboardPagination($items, 'hs', $page, 1);
+        $ikp = new InlineKeyboardPagination($items, 'hs', 1, 1);
         $ikp->setCallbackDataFormat('c={COMMAND}&rp={OLD_PAGE}&np={NEW_PAGE}');
         try {
-            $pagination = $ikp->getPagination();
+            $pagination = $ikp->getPagination($page);
         } catch (InlineKeyboardPaginationException $e) {
             $pagination = $ikp->getPagination(1);
         }
@@ -117,47 +108,5 @@ class OrdersCommand extends SystemCommand
             'chat_id'      => $user_id,
             'reply_markup' => StartCommand::getKeyboard(0),
         ]);
-    }
-
-    public static function giveOrderDigital($order_id, $user_id)
-    {
-        $message = '';
-        $sth = \AdminPanel\Module\DB::getPdo()->prepare('SELECT `product`, `content_type`, `content` FROM `purchases` WHERE `order_id` = ?');
-        $sth->execute([$order_id]);
-        $products = $sth->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($products as $product) {
-            if ($product['content'] !== '') {
-                if ($product['content_type'] == 'FILE') {
-                    $ids = explode(",", $product['content']);
-                    $files = Files::getFilesByIDs($ids);
-                    foreach ($files as $file) {
-                        if (is_null($file['file_id'])) {
-                            $doc = Request::encodeFile(dirname(dirname(__DIR__)) . '/public' . $file['path']);
-                        } else {
-                            $doc = $file['file_id'];
-                        }
-                        $result = Request::sendDocument([
-                            'chat_id' => $user_id,
-                            'document'   => $doc,
-                            'caption' => $product['product'],
-                            'reply_markup' => StartCommand::getKeyboard(1),
-                        ]);
-                        if ($result->isOk() && (is_null($file['file_id']))) {
-                            Files::updateFileByID($file['id'], $result->getResult()->getDocument()->getFileId());
-                        }
-                    }
-                } else {
-                    $message .= $product['product'] . "\n";
-                    $message .= $product['content'] . "\n";
-                }
-            }
-        }
-        if ($message !== '') {
-            Request::sendMessage([
-                'text' => $message,
-                'chat_id'      => $user_id,
-                'reply_markup' => StartCommand::getKeyboard(1),
-            ]);
-        }
     }
 }

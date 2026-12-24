@@ -4,7 +4,6 @@ namespace Longman\TelegramBot\Commands\UserCommands;
 
 use Longman\TelegramBot\Commands\UserCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Exception\TelegramException;
 use Longman\TelegramBot\Request;
 
 use TelegramBot\InlineKeyboardPagination\Exceptions\InlineKeyboardPaginationException;
@@ -13,9 +12,6 @@ use TelegramBot\InlineKeyboardPagination\InlineKeyboardPagination;
 use AdminPanel\Model\Categories;
 use AdminPanel\Model\Products;
 
-/**
- * Отображение категорий, подкатегорий и товаров
- */
 class CategoriesCommand extends UserCommand
 {
     protected $name = 'categories';
@@ -33,10 +29,13 @@ class CategoriesCommand extends UserCommand
                 $ctlg = Categories::getAllRoot();
                 usort($ctlg, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
             } else {
+                if (!Categories::isVisible($params['id'])) {
+                    return $this->getCallbackQuery()->answer(['text' => 'Категорія недоступна.']);
+                }
                 $catgs = Categories::getWithChildByID($params['id']);
                 $key = array_search($params['id'], array_column($catgs, 'id'));
                 if (isset($catgs[$key]['cname'])) {
-                    $this->description = 'Категория: ' . $catgs[$key]['cname'];
+                    $this->description = 'Категорія: ' . $catgs[$key]['cname'];
                 }
                 unset($catgs[$key]);
                 usort($catgs, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
@@ -55,19 +54,20 @@ class CategoriesCommand extends UserCommand
 
             if ($pagination = $this->getInlineKeyboardCatalog($ctlg, $params['np'])) {
                 $list['inline_keyboard'] = $this->buildCatalog($pagination['items'], $params['np'], $params['rp']);
-                if ($params['id'] != null) {
+                if (!empty($params['id'])) {
                     foreach ($pagination['keyboard'] as &$kb) {
                         $kb['callback_data'] .= '&id=' . $params['id'];
                     }
                 }
                 if (count($pagination['keyboard']) > 1) $list['inline_keyboard'][] = $pagination['keyboard'];
 
-                return Request::editMessageText([
+                Request::editMessageText([
                     'chat_id' => $this->getCallbackQuery()->getMessage()->getChat()->getId(),
                     'message_id' =>  $this->getCallbackQuery()->getMessage()->getMessageId(),
                     'text'       => $this->description,
                     'reply_markup' => $list,
                 ]);
+                return $this->getCallbackQuery()->answer();
             }
         } else {
             $ctlg = Categories::getAllRoot();
@@ -111,7 +111,7 @@ class CategoriesCommand extends UserCommand
                 }
             }
             if (isset($row['pname'])) {
-                $text = $row['pname'] . ' | ' . $row['price'] . ' ' . $this->getConfig('currency');
+                $text = $row['pname'] . ' | ' . $row['price'] . ' ⭐';
                 if (!is_null($row['quantity'])) $text .= ' | Кол-во: ' . $row['quantity'] . ' шт.';
                 if (!is_null($row['dis_percent'])) $text .= " \xF0\x9F\x8E\x81 -" . $row['dis_percent'] . "%";
                 $buttons[] = [['text' => $text, 'callback_data' => 'c=op&id=' . $row['id'] . '&rp=' . $new_page]];
@@ -133,10 +133,10 @@ class CategoriesCommand extends UserCommand
 
     private function getInlineKeyboardCatalog(array $items, $page = 1)
     {
-        $ikp = new InlineKeyboardPagination($items, 'oc', $page, 5);
+        $ikp = new InlineKeyboardPagination($items, 'oc', 1, 5);
         $ikp->setCallbackDataFormat('c={COMMAND}&rp={OLD_PAGE}&np={NEW_PAGE}');
         try {
-            $pagination = $ikp->getPagination();
+            $pagination = $ikp->getPagination($page);
         } catch (InlineKeyboardPaginationException $e) {
             $pagination = $ikp->getPagination(1);
         }

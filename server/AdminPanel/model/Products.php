@@ -15,6 +15,7 @@ class Products
                     products.pname,
                     products.description,
                     products.price,
+                    products.version,
                     products.discount,
                     products.dis_percent,
                     products.hide,
@@ -43,8 +44,16 @@ class Products
         );
         $sth->execute([$id]);
         $result = $sth->fetch(PDO::FETCH_ASSOC);
+        if (!$result) return false;
         self::prepareToOutput($result);
         return $result;
+    }
+
+    public static function getVisibleByID(int $id)
+    {
+        $product = self::getByID($id);
+        if (!$product || $product['hide'] || !Categories::isVisible($product['category'])) return false;
+        return $product;
     }
 
     public static function getByCtgID(int $category_id)
@@ -62,7 +71,8 @@ class Products
                 `products` 
             WHERE 
                 `cat_id` = ? 
-                AND products.hide = 0'
+                AND products.hide = 0
+            ORDER BY products.id'
         );
         $sth->execute([$category_id]);
         return $sth->fetchAll(PDO::FETCH_ASSOC);
@@ -115,9 +125,10 @@ class Products
                 `hide` = ?, 
                 `content_type` = ?, 
                 `divider` = ?, 
-                `content` = ? 
-            WHERE 
-                `id` = ?'
+                `content` = ?,
+                `version` = `version` + 1
+            WHERE
+                `id` = ? AND `version` = ?'
         );
         $sth->bindValue(1, $product['category'], PDO::PARAM_INT);
         $sth->bindValue(2, $product['name'], PDO::PARAM_STR);
@@ -132,7 +143,9 @@ class Products
         $sth->bindValue(11, $product['divider'], PDO::PARAM_STR);
         $sth->bindValue(12, $product['content'], PDO::PARAM_STR);
         $sth->bindValue(13, $product['id'], PDO::PARAM_INT);
-        return $sth->execute();
+        $sth->bindValue(14, $product['version'] ?? null, PDO::PARAM_INT);
+        $sth->execute();
+        return $sth->rowCount() === 1;
     }
 
     public static function deleteByIDs(array $ids)
@@ -144,10 +157,12 @@ class Products
 
     private static function prepareToInsert(&$product)
     {
+        $price = $product['price'] ?? null;
+        if ((!is_int($price) && !(is_string($price) && ctype_digit($price))) || $price < 1 || $price > 4294967295) {
+            throw new \InvalidArgumentException('Ціна має бути додатним цілим числом у Stars.');
+        }
         if ($product['content_type'] == 'FILE') {
-            $ids = '';
-            foreach ($product['content'] as $value) $ids .= $value['id'] . ',';
-            $product['content'] = $ids;
+            $product['content'] = implode(',', array_column($product['content'], 'id'));
         }
         if (!is_null($product['image'])) {
             $product['image'] = $product['image']['id'];

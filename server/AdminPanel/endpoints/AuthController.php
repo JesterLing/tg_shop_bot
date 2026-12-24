@@ -13,7 +13,6 @@ use Firebase\JWT\ExpiredException;
 
 use AdminPanel\Model\Admins;
 use AdminPanel\Model\Settings;
-use AdminPanel\Module\Exchange;
 
 use \Exception;
 use \InvalidArgumentException;
@@ -23,20 +22,19 @@ final class AuthController
 	public function auth(ServerRequest $request, Response $response): Response
 	{
 		$params = json_decode($request->getBody()->getContents(), true);
-		if (empty($params['secret'])) throw new InvalidArgumentException('Не указан параметр secret');
+		if (empty($params['secret'])) throw new InvalidArgumentException('Не вказано параметр secret');
 
 		$admins = Admins::getBySecret($params['secret']);
 
-		if (empty($admins)) throw new InvalidArgumentException('Неверная ссылка для входа');
-		if (strtotime($admins['secret_expired']) < time()) throw new Exception('Ссылка для входа больше не действительна', 401);
+		if (empty($admins)) throw new InvalidArgumentException('Некоректне посилання для входу');
+		if (strtotime($admins['secret_expired']) < time()) throw new Exception('Термін дії посилання для входу минув', 401);
 
 		$now = new \DateTimeImmutable();
 		$jwt = $this->generateToken($admins['id'], $now);
 
 		$refresh_token = bin2hex(random_bytes(10));
 		Admins::editRefreshByID($refresh_token, $admins['id']);
-		$conf = Settings::getOnly(['type', 'currency']);
-		$conf['currency'] = Exchange::convertInternal($conf['currency']);
+		$conf = Settings::getOnly(['type']);
 		$body = Utils::streamFor(json_encode([
 			'type' => 'success',
 			'refresh_token' => $refresh_token,
@@ -56,16 +54,16 @@ final class AuthController
 	{
 		$params = json_decode($request->getBody()->getContents(), true);
 		$cookie = $request->getCookieParams();
-		if (empty($params['refresh'])) throw new InvalidArgumentException('Не указан параметр refresh');
-		if (empty($cookie['jwt'])) throw new Exception('Не найден старый токен', 401);
+		if (empty($params['refresh'])) throw new InvalidArgumentException('Не вказано параметр refresh');
+		if (empty($cookie['jwt'])) throw new Exception('Попередній токен не знайдено', 401);
 		try {
 			$jwt = (array)JWT::decode($cookie['jwt'], new Key($_ENV['KEY'], 'HS256'));
-			throw new InvalidArgumentException('Токен все еще активен');
+			throw new InvalidArgumentException('Токен ще активний');
 		} catch (ExpiredException $e) {
 			$tks = explode('.', $cookie['jwt']);
 			$payload = JWT::jsonDecode(JWT::urlsafeB64Decode($tks[1]));
 			$result = Admins::getByID($payload->aud);
-			if ($params['refresh'] != $result['refresh_token']) throw new InvalidArgumentException('Неверный refresh токен');
+			if ($params['refresh'] != $result['refresh_token']) throw new InvalidArgumentException('Некоректний токен оновлення');
 			$jwt = $this->generateToken($payload->aud);
 			return $response->withHeader('Set-Cookie', (string)$jwt)->withBody(Utils::streamFor(json_encode(['type' => 'success'])));
 		}
@@ -81,11 +79,13 @@ final class AuthController
 			'exp' => $time->modify('+10 minutes')->getTimestamp()
 		];
 		$jwt = JWT::encode($payload, $_ENV['KEY'], 'HS256');
-		$cookie = new setCookie([
+		$cookie = new SetCookie([
 			'Name' => 'jwt',
 			'Value' => $jwt,
 			'Expires' => $time->modify('+1 year')->getTimestamp(),
-			'HttpOnly' => true
+			'HttpOnly' => true,
+			'Secure' => true,
+			'SameSite' => 'Strict'
 		]);
 		return $cookie;
 	}

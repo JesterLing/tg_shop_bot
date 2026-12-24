@@ -52,39 +52,6 @@ class CartCommand extends SystemCommand
       ]);
     }
 
-    // $user_id = $this->getMessage()->getFrom()->getId();
-
-    // $order = self::getOrder($user_id);
-    // if(!empty($order)) {
-    //     $text = "\n\n-----";
-    //     $amount = 0;
-
-    // foreach ($order as $row) {
-    //     $sum = $row['quantity']*$row['price'];
-    //     $text .= "\n";
-    //     if($row['id'] != 1) $text .= $row['name_m'].' ';
-    //     $text .= $row['title']."\n".$row['quantity'].' шт x '.$row['price'].' грн = '.$sum." грн";
-    //     if(isset($row['percent'])) {
-    //       $text .= " -".$row['percent']."% = ";
-    //       $sum -= ($sum * ($row['percent'] / 100));
-    //       $text .= $sum." грн";
-    //     }
-    //     $text .= "\n";
-    //     $amount += $sum;
-    // }
-    //     $text .= "-----\n\nВсего ".$amount." грн";
-
-    //     return $this->replyToChat($text, [
-    //        'parse_mode' => 'html',
-    //        'reply_markup' => new InlineKeyboard(
-    //         [['text' => "\xE2\x9C\x85 Перейти к оформлению", 'callback_data' => 'c=so']],
-    //         [['text' => "\xf0\x9f\x97\x91 Очистить корзину", 'callback_data' => 'command=clear']],
-    //     ),
-    //     ]);
-    // } else {
-    //     $text = "Корзина пуста";
-
-    // }
   }
 
   private function buildCart(array $items)
@@ -93,30 +60,30 @@ class CartCommand extends SystemCommand
     $amount = 0;
     foreach ($items as $row) {
       $discount = 0;
-      $message .= "\n" . $row['pname'] . ' ' . $row['price'] . $this->getConfig('currency') . '. x' . $row['quantity'] . 'шт.';
+      $message .= "\n" . htmlspecialchars($row['pname']) . ' ' . $row['price'] . ' ⭐. x' . $row['quantity'] . 'шт.';
       if (!is_null($row['dis_percent']) && !is_null($row['discount'])) {
         if ($row['quantity'] >= $row['discount']) {
-          $discount = round(($row['price'] / 100) * $row['dis_percent']);
+          $discount = intdiv($row['price'] * $row['dis_percent'] + 50, 100);
           $message .= " \xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $row['dis_percent'] . '%';
         }
       }
       $amount += ($row['price'] - $discount) * $row['quantity'];
-      $message .= ' ' . ($row['price'] - $discount) * $row['quantity'] . $this->getConfig('currency') . ".";
+      $message .= ' ' . ($row['price'] - $discount) * $row['quantity'] . ' ⭐.';
     }
-    $message .= "\n\nВсего сумма: " . $amount . $this->getConfig('currency') . '.';
+    $message .= "\n\nВсего сумма: " . $amount . ' ⭐.';
     return $message;
   }
 
-  public static function buildEditCart(array $row, $currency)
+  public static function buildEditCart(array $row)
   {
-    $message = $row['pname'] . ' ' . $row['price'] . $currency . '. x' . $row['quantity'] . 'шт.';
+    $message = htmlspecialchars($row['pname']) . ' ' . $row['price'] . ' ⭐. x' . $row['quantity'] . 'шт.';
     $discount = 0;
     if (!is_null($row['dis_percent']) && !is_null($row['discount'])) {
       if ($row['quantity'] >= $row['discount']) {
-        $discount = round(($row['price'] / 100) * $row['dis_percent']);
+        $discount = intdiv($row['price'] * $row['dis_percent'] + 50, 100);
         $message .= " \xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $row['dis_percent'] . '%';
       }
-      $message .= ' ' . ($row['price'] - $discount) * $row['quantity'] . $currency . ".";
+      $message .= ' ' . ($row['price'] - $discount) * $row['quantity'] . ' ⭐.';
     }
     return $message;
   }

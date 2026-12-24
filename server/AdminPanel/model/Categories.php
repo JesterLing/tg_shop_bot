@@ -18,20 +18,22 @@ class Categories
             'SELECT 
                 categories.id, 
                 categories.cname, 
-                categories.order, 
+                categories.order,
+                categories.parent_id,
                 (
                 SELECT 
                     COUNT(*) 
                 FROM 
                     products 
                 WHERE 
-                    products.cat_id = categories.id
+                    products.cat_id = categories.id AND products.hide = 0
                 ) AS total 
             FROM 
                 categories 
             WHERE 
                 parent_id IS NULL 
-                AND hide = 0'
+                AND hide = 0
+            ORDER BY categories.order, categories.id'
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -49,22 +51,36 @@ class Categories
                 FROM 
                     products 
                 WHERE 
-                    products.cat_id = categories.id
+                    products.cat_id = categories.id AND products.hide = 0
                 ) AS total 
             FROM 
                 `categories` 
             WHERE 
-                `parent_id` = ? 
-                OR categories.id = ? 
+                (`parent_id` = ? OR categories.id = ?)
                 AND categories.hide = 0'
         );
         $sth->execute([$id, $id]);
         return $sth->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public static function isVisible(int $id): bool
+    {
+        $sth = DB::prepare(
+            'WITH RECURSIVE ancestors AS (
+                SELECT id, parent_id FROM categories WHERE id = ? AND hide = 0
+                UNION DISTINCT
+                SELECT c.id, c.parent_id FROM categories c
+                JOIN ancestors a ON c.id = a.parent_id WHERE c.hide = 0
+            )
+            SELECT 1 FROM ancestors WHERE parent_id IS NULL'
+        );
+        $sth->execute([$id]);
+        return (bool) $sth->fetchColumn();
+    }
+
     public static function getByID($id)
     {
-        $sth = DB::query('SELECT * FROM categories WHERE `id` = ?')->fetchAll(PDO::FETCH_ASSOC);
+        $sth = DB::prepare('SELECT * FROM categories WHERE `id` = ?');
         $sth->execute([$id]);
         return $sth->fetch(PDO::FETCH_ASSOC);
     }

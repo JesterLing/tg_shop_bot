@@ -19,9 +19,9 @@ class GoodsController
     public function getProduct(ServerRequest $request, Response $response): Response
     {
         $params = $request->getQueryParams();
-        if (empty($params['id'])) throw new \InvalidArgumentException('Не указан параметр ID');
+        if (empty($params['id'])) throw new \InvalidArgumentException('Не вказано параметр ID');
         $product = Products::getByID($params['id']);
-        if (empty($product)) throw new \InvalidArgumentException('Продукт с ID ' . $params['id'] . ' не найден');
+        if (empty($product)) throw new \InvalidArgumentException('Товар з ID ' . $params['id'] . ' не знайдено');
         $response->getBody()->write(json_encode($product));
         return $response;
     }
@@ -37,7 +37,10 @@ class GoodsController
     public function edit(ServerRequest $request, Response $response): Response
     {
         $params = json_decode($request->getBody()->getContents(), true);
-        Products::editByID($params);
+        if (!Products::editByID($params)) {
+            $response->getBody()->write(json_encode(['type' => 'error', 'message' => 'Товар уже змінено або видалено. Оновіть сторінку.']));
+            return $response->withStatus(409);
+        }
         $response->getBody()->write(json_encode(['type' => 'success']));
         return $response;
     }

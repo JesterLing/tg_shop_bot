@@ -29,7 +29,7 @@ class Cart
         return $sth->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public static function getCartSum(int $user_id): float
+    public static function getCartSum(int $user_id): int
     {
         $sth = DB::prepare('SELECT products.id, products.price, products.discount, products.dis_percent, cart.quantity FROM products, cart WHERE cart.product_id = products.id AND cart.user_id = ?');
         $sth->execute([$user_id]);
@@ -38,7 +38,7 @@ class Cart
             $discount = 0;
             if (!is_null($item['dis_percent']) && !is_null($item['discount'])) {
                 if ($item['quantity'] >= $item['discount']) {
-                    $discount = round(($item['price'] / 100) * $item['dis_percent']);
+                    $discount = intdiv($item['price'] * $item['dis_percent'] + 50, 100);
                 }
             }
             $amount += ($item['price'] - $discount) * $item['quantity'];

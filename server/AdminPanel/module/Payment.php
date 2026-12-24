@@ -15,12 +15,13 @@ abstract class Payment
     public abstract function checkPayment($payment_id);
     public abstract function cancelPayment($payment_id);
 
-    protected function dbAddPayment($user_id, $service, $additionally = null, $order_id = null)
+    protected function dbAddPayment($user_id, $service, int $amount, $additionally = null, $order_id = null)
     {
-        $sth = DB::prepare('INSERT INTO `payments` (user_id, order_id, service, status, additionally) VALUES (:user_id, :order_id, :service, :status, :additionally)');
+        $sth = DB::prepare('INSERT INTO `payments` (user_id, order_id, service, amount, status, additionally) VALUES (:user_id, :order_id, :service, :amount, :status, :additionally)');
         $sth->bindParam(':user_id', $user_id, PDO::PARAM_INT);
         $sth->bindParam(':order_id', $order_id, PDO::PARAM_INT);
         $sth->bindParam(':service', $service, PDO::PARAM_INT);
+        $sth->bindValue(':amount', $amount, PDO::PARAM_INT);
         $sth->bindValue(':status', PaymentStatus::PENDING, PDO::PARAM_INT);
         if (!is_null($additionally)) $additionally = json_encode($additionally);
         $sth->bindValue(':additionally', $additionally, PDO::PARAM_STR);

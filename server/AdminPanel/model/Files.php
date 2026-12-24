@@ -7,6 +7,8 @@ use \PDO;
 
 class Files
 {
+    public const PRIVATE_DIR = __DIR__ . '/../../storage/files';
+
     public static function insertFile($name, $size, $path, $tg_id = null): int
     {
         $sth = DB::prepare(
@@ -28,7 +30,7 @@ class Files
 
     public static function generateFilename(): string
     {
-        return uniqid() . "-" . time();
+        return bin2hex(random_bytes(16));
     }
 
     public static function getFileByID(int $id)
@@ -36,16 +38,24 @@ class Files
         $sth = DB::prepare('SELECT * FROM `files` WHERE `id` = ?');
         $sth->execute([$id]);
         $file = $sth->fetch(PDO::FETCH_ASSOC);
-        if (empty($file)) throw new \InvalidArgumentException('Файл с ID ' . $id . ' не найден');
+        if (empty($file)) throw new \InvalidArgumentException('Файл з ID ' . $id . ' не знайдено');
         return $file;
     }
 
     public static function getFilesByIDs(array $ids)
     {
+        $ids = array_filter($ids, 'strlen');
+        if (!$ids) return [];
+        $ids = array_values($ids);
         $in = str_repeat('?,', count($ids) - 1) . '?';
         $sth = DB::prepare('SELECT * FROM `files` WHERE `id` IN (' . $in . ')');
         $sth->execute($ids);
-        return $sth->fetchAll(PDO::FETCH_ASSOC);
+        $files = array_column($sth->fetchAll(PDO::FETCH_ASSOC), null, 'id');
+        $result = [];
+        foreach ($ids as $id) {
+            if (isset($files[$id])) $result[] = $files[$id];
+        }
+        return $result;
     }
 
     public static function getFileByTGID(string $tg_file_id)

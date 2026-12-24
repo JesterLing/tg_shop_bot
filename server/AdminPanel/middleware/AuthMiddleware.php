@@ -32,18 +32,18 @@ class AuthMiddleware
         if ($auth) {
             $cookie = $request->getCookieParams();
             if (empty($cookie['jwt'])) {
-                return $this->factory->createResponse(400)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'В запросе отсутствует токен'])));
+                return $this->factory->createResponse(400)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'У запиті немає токена'])));
             }
             try {
                 $token = JWT::decode($cookie['jwt'], new Key($_ENV['KEY'], 'HS256'));
                 $request = $request->withAttribute($this->attribute_name, [$auth, $token->aud]);
                 return $handler->handle($request);
             } catch (ExpiredException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Предоставленный токен истек', 'code' => $e->getCode()])));
+                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Термін дії токена минув', 'code' => $e->getCode()])));
             } catch (DomainException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Задан некорректный ключ JWT (файл config.php)', 'code' => $e->getCode()])));
+                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Не вдалося перевірити токен', 'code' => $e->getCode()])));
             } catch (SignatureInvalidException | UnexpectedValueException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Предоставленный токен некорректный', 'code' => $e->getCode()])));
+                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Некоректний токен', 'code' => $e->getCode()])));
             }
         } else {
             return $handler($request);

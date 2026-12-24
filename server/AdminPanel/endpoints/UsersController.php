@@ -38,7 +38,7 @@ final class UsersController
         );
 
         if (empty($results)) {
-            $response->getBody()->write(json_encode(['type' => 'error', 'message' => 'Не найдено чатов или пользователей']));
+            $response->getBody()->write(json_encode(['type' => 'error', 'message' => 'Чатів або користувачів не знайдено']));
             return $response;
         }
 
@@ -47,7 +47,7 @@ final class UsersController
 
         foreach ($results as $result) $result->isOk() ? ++$success : ++$failed;
 
-        $response->getBody()->write(json_encode(['type' => 'success', 'message' => 'Успешно выполнено! Отправлено: ' . $success . '. С ошибкой: ' . $failed]));
+        $response->getBody()->write(json_encode(['type' => 'success', 'message' => 'Надіслано повідомлень: ' . $success . '. Помилок: ' . $failed]));
         return $response;
     }
 }

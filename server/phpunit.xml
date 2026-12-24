@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" cacheDirectory=".cache/phpunit" failOnWarning="true" failOnRisky="true" failOnNotice="true" failOnDeprecation="true">
+    <testsuites>
+        <testsuite name="Shop">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

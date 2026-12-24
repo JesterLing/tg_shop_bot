@@ -54,8 +54,8 @@ final class DashboardController
             $result['info']['status'] = $ex->getMessage();
         }
 
-        if ($config['type']) $result['info']['type'] = 'Цифровые товары';
-        else $result['info']['type'] = 'Физические товары';
+        if ($config['type']) $result['info']['type'] = 'Цифрові товари';
+        else $result['info']['type'] = 'Фізичні товари';
         $result['info']['created'] = strtotime($config['created_at']);
 
         $sth = \AdminPanel\Module\DB::prepare('SELECT (SELECT COUNT(*) FROM user) AS users, (SELECT COUNT(*) FROM orders) AS purchases, (SELECT COUNT(*) FROM products) AS goods, (SELECT COUNT(*) FROM message) AS apis, admins.updated_at FROM `admins` WHERE admins.id = ?');

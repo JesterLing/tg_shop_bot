@@ -1,15 +1,15 @@
 <?php
-require_once '../server/vendor/autoload.php';
+require_once __DIR__ . '/../server/vendor/autoload.php';
 
-ini_set('display_errors', 0);
+date_default_timezone_set('UTC');
+ini_set('display_errors', '0');
 $logger = new Monolog\Logger('admin_panel', [
-    (new Monolog\Handler\StreamHandler('../server/logs/adminLogError.log', Monolog\Logger::ERROR))->setFormatter(new Monolog\Formatter\LineFormatter(null, null, true)),
-    (new Monolog\Handler\StreamHandler('php://output', Monolog\Logger::ERROR))->setFormatter(new Monolog\Formatter\JsonFormatter()),
+    new Monolog\Handler\StreamHandler(__DIR__ . '/../server/logs/adminLogError.log', Monolog\Level::Error),
 ]);
 Monolog\ErrorHandler::register($logger);
 
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
-$dotenv->load();
+$dotenv->safeLoad();
 $dotenv->required(['DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_CHARSET', 'KEY']);
 
 $factory = new GuzzleHttp\Psr7\HttpFactory();

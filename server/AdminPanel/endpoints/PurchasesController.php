@@ -22,8 +22,13 @@ final class PurchasesController
                 'delivery' => $entry['delivery'],
                 'address' => $entry['address'],
                 'sum' => $entry['sum'],
+                'status' => $entry['status'],
                 'date' => strtotime($entry['created_at']),
-                'payment' => ['id' =>  $entry['payment_id'], 'service' => \AdminPanel\Model\Purchases::paymentToString($entry['service']), 'status' => $entry['status']]
+                'payment' => [
+                    'id' => $entry['payment_id'],
+                    'service' => $entry['payment_id'] === null ? null : 'Telegram Stars',
+                    'status' => $entry['payment_status'],
+                ],
             ];
         }
         $response->getBody()->write(json_encode($result));
@@ -34,7 +39,7 @@ final class PurchasesController
     {
         $params = $request->getQueryParams();
         $purchase = Purchases::getPositionsByID($params['id']);
-        if (empty($purchase)) throw new \InvalidArgumentException('Покупка с ID ' . $params['id'] . ' не найдена');
+        if (empty($purchase)) throw new \InvalidArgumentException('Покупку з ID ' . $params['id'] . ' не знайдено');
         foreach ($purchase as &$entry) {
             if ($entry['content_type'] === 'FILE') {
                 $ids = explode(",", $entry['content']);
@@ -46,15 +51,12 @@ final class PurchasesController
         return $response;
     }
 
-    /*
-	* @return { id, user_id, order_id, service, status, last_check, additionally }
-	*/
     public function getPayment(ServerRequest $request, Response $response): Response
     {
         $params = $request->getQueryParams();
         $payment = Purchases::getPaymentInfoByID($params['id']);
-        if (empty($payment)) throw new \InvalidArgumentException('Платеж с ID ' . $params['id'] . ' не найден');
-        $payment['additionally'] = json_decode($payment['additionally']);
+        if (empty($payment)) throw new \InvalidArgumentException('Платіж з ID ' . $params['id'] . ' не знайдено');
+        if ($payment['additionally'] !== null) $payment['additionally'] = json_decode($payment['additionally']);
         $response->getBody()->write(json_encode($payment));
         return $response;
     }

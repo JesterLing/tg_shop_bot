@@ -8,17 +8,14 @@ use GuzzleHttp\Psr7\Response;
 use AdminPanel\Model\Files;
 use AdminPanel\Model\Settings;
 use AdminPanel\Model\Admins;
-use AdminPanel\Module\Exchange;
 
 final class SettingsController
 {
     public function get(ServerRequest $request, Response $response): Response
     {
         $settings = Settings::getAll();
-        $settings['api_key'] = base64_encode($settings['api_key']);
-        $settings['crystalpay_key'] = base64_encode($settings['crystalpay_key']);
-        $settings['qiwi_private_key'] = base64_encode($settings['qiwi_private_key']);
-        $settings['coinbase_key'] = base64_encode($settings['coinbase_key']);
+        $settings['has_api_key'] = !empty($settings['api_key']);
+        unset($settings['api_key'], $settings['pay_delivery']);
         $response->getBody()->write(json_encode($settings));
         return $response;
     }
@@ -26,26 +23,14 @@ final class SettingsController
     public function save(ServerRequest $request, Response $response): Response
     {
         $params = json_decode($request->getBody()->getContents(), true);
-        $update = [];
-        $current = Settings::getOnly(['currency', 'type']);
-        if ($params['currency'] != $current['currency']) {
-
-            $exchange = new Exchange();
-            $from = Exchange::convertISO4217($current['currency']);
-            $to = Exchange::convertISO4217($params['currency']);
-            Settings::changeCurrency($from, $to, $exchange);
-
-            $update['currency'] = Exchange::convertInternal($params['currency']);
+        if (empty($params['api_key'])) {
+            unset($params['api_key']);
+        } else {
+            $params['api_key'] = base64_decode($params['api_key'], true);
+            if (!$params['api_key']) throw new \InvalidArgumentException('Некоректний токен бота');
         }
-        if ($params['type'] != $current['type']) {
-            $update['type'] = $params['type'];
-        }
-        $params['api_key'] = base64_decode($params['api_key']);
-        $params['crystalpay_key'] = base64_decode($params['crystalpay_key']);
-        $params['qiwi_private_key'] = base64_decode($params['qiwi_private_key']);
-        $params['coinbase_key'] = base64_decode($params['coinbase_key']);
         Settings::saveAll($params);
-        $response->getBody()->write(json_encode(['type' => 'success', 'update' => $update]));
+        $response->getBody()->write(json_encode(['type' => 'success', 'update' => []]));
         return $response;
     }
 
