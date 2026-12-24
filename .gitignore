@@ -1,12 +1,19 @@
 .vscode
 .env
+.env.*
+!.env.example
+.cache/
 .htaccess
 /ToDo.txt
 
 ssl/
+/backups/
 
 server/vendor/
 server/logs/
+server/storage/
+server/.phpunit.cache/
+server/.phpunit.result.cache
 
 public/dist/
 public/Download/

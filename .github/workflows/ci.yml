@@ -1,0 +1,72 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: tg_shop_test
+          MYSQL_USER: shop_test
+          MYSQL_PASSWORD: ci-test-only
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          TZ: UTC
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: "3306"
+      TEST_DB_DATABASE: tg_shop_test
+      TEST_DB_USERNAME: shop_test
+      TEST_DB_PASSWORD: ci-test-only
+      COMPOSER_HOME: ${{ github.workspace }}/.cache/composer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, zip, mbstring, pcntl, curl
+          ini-values: date.timezone=UTC
+          tools: composer:v2
+          coverage: none
+      - run: composer validate
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer audit
+      - name: Lint application and test code
+        working-directory: .
+        run: git ls-files -z -- '*.php' | xargs -0 -n 1 php -l
+      - run: composer test
+
+  node:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    env:
+      npm_config_cache: ${{ github.workspace }}/.cache/npm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.24.0'
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run prod

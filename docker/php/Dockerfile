@@ -1,48 +1,32 @@
-FROM node:latest AS node
-
-RUN mkdir -p /home/frontend
-WORKDIR /home/frontend
-COPY ./client ./
-RUN npm install
+FROM node:24.24.0-bookworm-slim AS frontend
+WORKDIR /var/www/client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/ ./
 RUN npm run prod
 
-FROM php:8.0-fpm
+FROM nginx:1.30-alpine AS nginx
+COPY public/favicon.ico /var/www/public/
+COPY --from=frontend /var/www/public/dist /var/www/public/dist
+COPY docker/http.conf docker/nginx.conf docker/start-nginx.sh /etc/nginx/shop/
+RUN sed -i 's/\r$//' /etc/nginx/shop/start-nginx.sh
+CMD ["sh", "/etc/nginx/shop/start-nginx.sh"]
 
+FROM php:8.3-fpm AS php
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    zip \
-    unzip \
-	libzip-dev \
-    libpng-dev \
-    libjpeg62-turbo-dev \
-    libwebp-dev \
-    libfreetype6-dev \
-    openssl
+        libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev libzip-dev unzip \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_mysql gd zip pcntl \
+    && php --ri mbstring \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp
-
-# Enable php-exts
-RUN docker-php-ext-install \
-    mysqli \
-    pdo_mysql \
-    zip \
-    gd 
-
-# Get compiled frontend
-COPY ./public /var/www/public
-COPY --from=node /home/public/dist /var/www/public/dist
-
-# Get latest Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
-
-# Get backend and install deps
-COPY .env /var/www
-RUN mkdir -p /var/www/server
-WORKDIR /var/www/server
-COPY ./server ./
-RUN composer install
-
-# Generate self-signed SSL
+COPY docker/php/php.ini /usr/local/etc/php/conf.d/shop.ini
+# Keep one-time login URLs and client addresses out of FPM access logs.
+RUN printf '%s\n' '[www]' 'access.format = "%t %m %s"' > /usr/local/etc/php-fpm.d/shop.conf
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /var/www
-RUN mkdir -p ssl
-ARG APP_URL
-RUN openssl req -newkey rsa:2048 -sha256 -nodes -keyout ./ssl/private.key -x509 -days 365 -out ./ssl/public.pem -subj "/CN=$(echo ${APP_URL} | awk -F[/:] '{print $4}')"
+COPY server/ server/
+RUN composer install --working-dir=server --no-dev --optimize-autoloader --no-interaction --prefer-dist
+COPY public/ public/
+COPY --from=frontend /var/www/public/dist public/dist
+RUN install -d -o www-data -g www-data server/storage server/storage/files server/logs public/Upload public/Download
