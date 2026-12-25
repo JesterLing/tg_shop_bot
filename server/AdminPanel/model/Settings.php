@@ -5,6 +5,7 @@ namespace AdminPanel\Model;
 use AdminPanel\Middleware\ApiError;
 use AdminPanel\Module\DB;
 use AdminPanel\Service\BotFactory;
+use AdminPanel\Service\BotText;
 use Longman\TelegramBot\Telegram;
 use Longman\TelegramBot\Exception\TelegramException;
 use \PDO;
@@ -39,6 +40,12 @@ class Settings
         } catch (TelegramException $e) {
             ApiError::log($e);
             throw new ApiError('Не вдалося налаштувати вебхук. Перевірте токен бота.', 422);
+        }
+        try {
+            BotText::registerCommands();
+        } catch (\Throwable $e) {
+            // The commands work even if Telegram does not list them.
+            ApiError::log($e);
         }
     }
 

@@ -4,6 +4,8 @@ namespace Longman\TelegramBot\Commands\SystemCommands;
 use Longman\TelegramBot\Commands\SystemCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
 use AdminPanel\Service\Orders;
+use AdminPanel\Service\BotText;
+use AdminPanel\Service\Support;
 use Longman\TelegramBot\Request;
 use Longman\TelegramBot\Conversation;
 
@@ -37,35 +39,20 @@ class GenericmessageCommand extends SystemCommand
                 $payment->getCurrency(), $payment->getTotalAmount(), $payment->getTelegramPaymentChargeId());
             return Request::emptyResponse();
         }
-        $message_text = $message->getText(true);
-
-
-        switch($message_text) {
-            case "\xF0\x9F\x93\x9D Каталог":
-               $this->telegram->executeCommand('categories');
-            break;
-            case "\xF0\x9F\x9B\x92 Корзина":
-                $this->telegram->executeCommand('cart');
-            break;
-            case "Профиль":
-                $this->telegram->executeCommand('profile');
-            break;
-            case "\xE2\xAC\x9B История покупок":
-                $this->telegram->executeCommand('orders');
-            break;
-            case "\xF0\x9F\x93\x85 Поддержка":
-                 $this->telegram->executeCommand('support');
-            break;
+        $buyer = $message->getFrom()?->getId();
+        if ($message->getChat()->getType() !== 'private' || $message->getChat()->getId() !== $buyer) {
+            return Request::emptyResponse();
         }
+        if ($recipient = Support::recipient($message)) return Support::reply($message, $recipient);
 
-        $conversation = new Conversation(
-            $message->getFrom()->getId(),
-            $message->getChat()->getId()
-        );
-        if ($conversation->exists() && $command = $conversation->getCommand()) {
-            return $this->telegram->executeCommand($command);
+        $conversation = new Conversation($buyer, $buyer);
+        if ($menu = BotText::menuCommand($message->getText())) {
+            $conversation->cancel();
+            return $this->telegram->executeCommand($menu);
         }
+        $command = $conversation->getCommand();
+        if (in_array($command, ['support', 'paysupport'], true)) return Support::submit($message);
+        if ($command === 'product') return $this->telegram->executeCommand('product');
         return Request::emptyResponse();
     }
-
 }

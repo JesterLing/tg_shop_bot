@@ -72,6 +72,9 @@ final class PanelTest extends DatabaseTestCase
             else $_ENV['SETUP_CODE'] = $previous;
         }
         self::assertSame('setWebhook', $this->telegram->requests[0]['method']);
+        self::assertSame(array_fill(0, 4, 'setMyCommands'), array_column(array_slice($this->telegram->requests, 1, 4), 'method'));
+        self::assertSame([null, 'uk', 'en', 'ru'], array_map(
+            fn ($request) => $request['params']['language_code'] ?? null, array_slice($this->telegram->requests, 1, 4)));
         self::assertSame(hash_hmac('sha256', 'telegram-webhook', $_ENV['KEY']), $this->telegram->requests[0]['params']['secret_token']);
 
         $controller = new SettingsController();

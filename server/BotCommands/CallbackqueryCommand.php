@@ -11,7 +11,9 @@ use Longman\TelegramBot\Entities\InlineKeyboard;
 
 use AdminPanel\Model\Cart;
 use AdminPanel\Model\Products;
-use AdminPanel\Model\Settings;
+use AdminPanel\Model\Users;
+use AdminPanel\Service\BotText;
+use AdminPanel\Service\CatalogMessage;
 use AdminPanel\Service\Orders;
 
 /**
@@ -47,47 +49,59 @@ class CallbackqueryCommand extends SystemCommand
     public function execute(): ServerResponse
     {
 
-        if (!$this->getCallbackQuery()?->getMessage()) return Request::emptyResponse();
-        $answer         = null;
-        $chat_id        = $this->getCallbackQuery()->getMessage()->getChat()->getId();
-        $user_id        = $this->getCallbackQuery()->getFrom()->getId();
-        $message_id     = $this->getCallbackQuery()->getMessage()->getMessageId();
-
-        if ($this->getCallbackQuery()->getData() == 'null') return $this->getCallbackQuery()->answer();
-
-        parse_str($this->getCallbackQuery()->getData() ?? '', $params);
-
-        $command = $params['c'] ?? '';
-        if ($this->getConfig('type', 1) && in_array($command, ['ac', 'dc', 'cc', 'tc', 'ec', 'ecdc'], true)) {
-            return $this->getCallbackQuery()->answer();
+        $query = $this->getCallbackQuery();
+        if (!$query?->getMessage()) return Request::emptyResponse();
+        $answer = null;
+        $chat_id = $query->getMessage()->getChat()->getId();
+        $user_id = $query->getFrom()->getId();
+        $message_id = $query->getMessage()->getMessageId();
+        $lang = BotText::buyer($user_id);
+        $data = $query->getData();
+        if ($data === 'null' || $data === 'c=null') return $query->answer();
+        if (preg_match('/^c=lang&lang=([a-z]{2})$/D', $data, $match) && in_array($match[1], BotText::LANGUAGES, true)) {
+            Users::setLanguage($user_id, $match[1]);
+            $lang = new BotText($match[1]);
+            Request::sendMessage([
+                'chat_id' => $user_id, 'text' => $lang->get('language.saved'),
+                'reply_markup' => StartCommand::getKeyboard(1, $lang),
+            ]);
+            return $query->answer();
         }
 
-        foreach (['id', 'rp', 'np', 'qu'] as $key) {
-            if (isset($params[$key]) && (!is_string($params[$key]) || !ctype_digit($params[$key])
-                || $params[$key] < 1 || $params[$key] > 4294967295)) {
-                return $this->getCallbackQuery()->answer(['text' => 'Некоректні параметри.']);
-            }
+        if (!preg_match('/^c=[a-z]+(?:&(?:id|cid|rp|np|qu|price)=[1-9][0-9]{0,9})*$/D', $data)) {
+            return $query->answer(['text' => $lang->get('invalid')]);
+        }
+        parse_str($data, $params);
+        $command = $params['c'];
+        unset($params['c']);
+        if (count($params) !== substr_count($data, '&')
+            || (in_array($command, ['op', 'mq', 'so', 'go'], true) && !isset($params['id']))
+            || ($command === 'so' && !isset($params['qu']))) {
+            return $query->answer(['text' => $lang->get('invalid')]);
+        }
+        foreach ($params as $value) {
+            if ($value > 4294967295) return $query->answer(['text' => $lang->get('invalid')]);
+        }
+        if ($this->getConfig('type', 1) && in_array($command, ['ac', 'dc', 'cc', 'tc', 'ec', 'ecdc'], true)) {
+            return $query->answer();
         }
 
         switch ($command) {
             case 'oc':
                 return $this->telegram->executeCommand('categories');
             case 'op':
-                if (!isset($params['id'])) return $this->getCallbackQuery()->answer();
                 return $this->telegram->executeCommand('product');
             case 'mq':
-                if (!isset($params['id']) || !Products::getVisibleByID($params['id'])) {
-                    return $this->getCallbackQuery()->answer(['text' => 'Товар недоступний.']);
+                if (!Products::getVisibleByID($params['id'])) {
+                    return $this->getCallbackQuery()->answer(['text' => $lang->get('product.hidden')]);
                 }
                 $conversation = new Conversation($user_id, $chat_id, 'product');
                 $conversation->notes = ['id' => $params['id'], 'rp' => $params['rp'] ?? 1];
                 $conversation->update();
-                Request::editMessageText([
-                    'chat_id' => $chat_id,
-                    'message_id' => $message_id,
-                    'text' => 'Введіть кількість товару',
-                    'reply_markup' => ['inline_keyboard' => []]
-                ]);
+                CatalogMessage::show([
+                    'chat_id' => $chat_id, 'text' => $lang->get('quantity.prompt'),
+                    'reply_markup' => ['inline_keyboard' => []],
+                ], $query->getMessage());
 
                 break;
             case 'ac':    // add to cart
@@ -190,12 +204,11 @@ class CallbackqueryCommand extends SystemCommand
 
                 break;
             case 'terms':
-                $terms = Settings::getOnly(['terms'])['terms'];
-                Request::sendMessage(['chat_id' => $user_id, 'text' => $terms ?: 'Умови продажу ще не додано.']);
+                $this->telegram->executeCommand('terms');
                 break;
             case 'go':
-                if (!isset($params['id']) || !Orders::view($params['id'], $user_id)) {
-                    return $this->getCallbackQuery()->answer(['text' => 'Замовлення недоступне.']);
+                if (!Orders::view($params['id'], $user_id)) {
+                    return $this->getCallbackQuery()->answer(['text' => $lang->get('order.unavailable')]);
                 }
                 break;
             case 'so':

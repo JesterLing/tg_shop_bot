@@ -28,6 +28,7 @@ final class Notifier
     {
         try {
             $text = Settings::getOnly(['success_order'])['success_order'];
+            if ($text === (new BotText())->get('thanks')) $text = BotText::buyer($buyer)->get('thanks');
             if ($text !== '') Request::sendMessage(['chat_id' => $buyer, 'text' => $text]);
         } catch (\Throwable) {
             // Delivery was already confirmed.

@@ -8,6 +8,7 @@ use AdminPanel\Module\DB;
 use GuzzleHttp\Client;
 use Longman\TelegramBot\Commands\SystemCommands\GenericmessageCommand;
 use Longman\TelegramBot\Commands\SystemCommands\PrecheckoutqueryCommand;
+use Longman\TelegramBot\Entities\Message;
 use Longman\TelegramBot\Entities\ServerResponse;
 use Longman\TelegramBot\Entities\Update;
 use Longman\TelegramBot\Request;
@@ -43,6 +44,14 @@ final class BotFactory
         $config = Settings::getAll();
         Request::setClient(self::client());
         $telegram = new class($config['api_key'], $config['bot_username']) extends Telegram {
+            public function executeCommand(string $command): ServerResponse
+            {
+                // An admin may reply with a command as advice for the buyer.
+                $message = $this->update?->getMessage();
+                if ($message && Support::recipient($message)) $command = 'genericmessage';
+                return parent::executeCommand($command);
+            }
+
             public function processUpdate(Update $update): ServerResponse
             {
                 // Longman records the update before dispatch. Payment retries must instead
@@ -54,6 +63,15 @@ final class BotFactory
                 }
                 if ($update->getMessage()?->getSuccessfulPayment()) {
                     return (new GenericmessageCommand($this, $update))->execute();
+                }
+                if ($query = $update->getCallbackQuery()) {
+                    $message = $query->getMessage();
+                    if (!$message instanceof Message || $message->getChat()?->getType() !== 'private'
+                        || $message->getChat()->getId() !== $query->getFrom()?->getId()
+                        || $message->getFrom()?->getId() !== $this->getBotId()
+                        || !is_string($query->getData()) || strlen($query->getData()) > 64) {
+                        return $query->answer();
+                    }
                 }
                 return parent::processUpdate($update);
             }
@@ -72,7 +90,6 @@ final class BotFactory
             'success_order' => $config['success_order'],
             'pay_delivery' => $config['pay_delivery'],
         ]);
-        $telegram->setCommandConfig('support', ['support' => 'Підтримка тимчасово недоступна.']);
         $telegram->enableLimiter();
 
         return $telegram;

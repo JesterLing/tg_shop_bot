@@ -81,6 +81,9 @@ final class FakeTelegram
             }
         } else {
             $result = ['ok' => true, 'result' => true];
+            if ($method === 'copyMessage') {
+                $result['result'] = ['message_id' => count($this->requests)];
+            }
             if (isset($params['chat_id']) && (str_starts_with($method, 'send') || str_starts_with($method, 'editMessage'))) {
                 $result['result'] = [
                     'message_id' => (int) ($params['message_id'] ?? count($this->requests)),

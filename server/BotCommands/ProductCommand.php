@@ -4,15 +4,16 @@ namespace Longman\TelegramBot\Commands\UserCommands;
 
 use Longman\TelegramBot\Commands\UserCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Request;
 use Longman\TelegramBot\Conversation;
 
-use TelegramBot\InlineKeyboardPagination\InlineKeyboardPagination;
 use Longman\TelegramBot\Entities\InlineKeyboard;
 
 use AdminPanel\Model\Products;
 use AdminPanel\Model\Cart;
 use AdminPanel\Service\Orders;
+use AdminPanel\Service\OrderError;
+use AdminPanel\Service\BotText;
+use AdminPanel\Service\CatalogMessage;
 
 class ProductCommand extends UserCommand
 {
@@ -24,95 +25,74 @@ class ProductCommand extends UserCommand
 
     public function execute(): ServerResponse
     {
-        if ($this->getCallbackQuery() !== null) {
-
-            $params = InlineKeyboardPagination::getParametersFromCallbackData($this->getCallbackQuery()->getData());
-
-            $product = Products::getVisibleByID($params['id']);
-            if (!$product) {
-                return $this->getCallbackQuery()->answer(['text' => 'Товар недоступний.']);
-            }
-            $quantity = $params['qu'] ?? 1;
-            if ($product['quantity'] !== null && $quantity > $product['quantity'] && isset($params['qu'])) {
-                return $this->getCallbackQuery()->answer(['text' => 'Недостатньо товару.']);
-            }
-            $message = $this->buildProduct($product, $quantity, $params['rp'] ?? 1);
-
-            $message['chat_id'] = $this->getCallbackQuery()->getMessage()->getChat()->getId();
-            $message['message_id'] = $this->getCallbackQuery()->getMessage()->getMessageId();
-            $message['disable_web_page_preview'] = false;
-            $message['parse_mode'] = 'HTML';
-            Request::editMessageText($message);
-            return $this->getCallbackQuery()->answer();
+        $query = $this->getCallbackQuery();
+        $buyer = ($query ?? $this->getMessage())->getFrom()->getId();
+        $lang = BotText::buyer($buyer);
+        if ($query) {
+            parse_str($query->getData(), $params);
         } else {
-
-            $conversation = new Conversation($this->getMessage()->getFrom()->getId(), $this->getMessage()->getChat()->getId());
-            if ($conversation->getCommand() == $this->getName()) {
-                $quantity = trim($this->getMessage()->getText(true));
-                if (ctype_digit($quantity) && $quantity <= 4294967295) {
-                    if ($quantity < 1) {
-                        return $this->replyToChat('Введіть цілу кількість від 1.');
-                    }
-                    $product = Products::getVisibleByID($conversation->notes['id']);
-                    if (!$product) {
-                        $conversation->stop();
-                        return $this->replyToChat('Товар недоступний.');
-                    }
-                    if (!is_null($product['quantity'])) {
-                        if ($quantity > $product['quantity']) {
-                            return $this->replyToChat('Недостатньо товару. Введіть меншу кількість.');
-                        }
-                    }
-                    $conversation->notes['quantity'] = $quantity;
-                    $conversation->update();
-
-                    $message = $this->buildProduct($product, $conversation->notes['quantity'], $conversation->notes['rp'] ?? 1);
-
-                    $message['chat_id'] = $this->getMessage()->getChat()->getId();
-                    $message['disable_web_page_preview'] = false;
-                    $message['parse_mode'] = 'HTML';
-                    $conversation->stop();
-                    return Request::sendMessage($message);
-                } else {
-                    return $this->replyToChat('Введіть кількість товару.');
-                }
+            $conversation = new Conversation($buyer, $this->getMessage()->getChat()->getId());
+            if ($conversation->getCommand() !== 'product') return $this->replyToChat($lang->get('product.choose'));
+            $quantity = trim((string) $this->getMessage()->getText(true));
+            if (!ctype_digit($quantity) || $quantity < 1 || $quantity > 4294967295) {
+                return $this->replyToChat($lang->get('quantity.prompt'));
             }
-            return $this->replyToChat('Виберіть товар у каталозі.');
+            $params = ['qu' => (int) $quantity] + $conversation->notes;
         }
+
+        $product = Products::getVisibleByID($params['id']);
+        if (!$product) {
+            if ($query) return $query->answer(['text' => $lang->get('product.hidden')]);
+            $conversation->stop();
+            return $this->replyToChat($lang->get('product.hidden'));
+        }
+        $quantity = (int) ($params['qu'] ?? 1);
+        try {
+            if (isset($params['qu'], $product['quantity']) && $quantity > $product['quantity']) {
+                throw new OrderError('quantity.excess');
+            }
+            $message = $this->buildProduct($lang, $product, $quantity, $params['rp'] ?? 1);
+        } catch (OrderError $e) {
+            return $query ? $query->answer(['text' => $lang->get($e->key)]) : $this->replyToChat($lang->get($e->key));
+        }
+        if (!$query) $conversation->stop();
+        $message += ['chat_id' => $buyer, 'parse_mode' => 'HTML'];
+        $result = CatalogMessage::show($message, $query?->getMessage(), $product['image']['path'] ?? null);
+        return $query ? $query->answer() : $result;
     }
 
-    private function buildProduct(array $product_info, $quantity = null, $returnPage = 1)
+    private function buildProduct(BotText $lang, array $product_info, int $quantity, int $returnPage): array
     {
-        $message['text'] = '';
-        $message['text'] .= "\xF0\x9F\x93\x83 Товар: " . htmlspecialchars($product_info['name']) . "\r\n";
-        if (!is_null($product_info['quantity'])) $message['text'] .= "\xF0\x9F\x92\xAF Кількість: " . $product_info['quantity'] . " шт.\r\n";
-        $message['text'] .= "\xF0\x9F\x92\xB0 Ціна: " . $product_info['price'] . ' ⭐';
-        if (!is_null($product_info['dis_percent']) && !is_null($product_info['discount'])) {
-            $message['text'] .= "\xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $product_info['dis_percent'] . '%';
-            if ($product_info['discount'] != 0) $message['text'] .= ' при купівлі від ' . $product_info['discount'] . ' шт.';
+        $lines = [$lang->get('product', ['name' => htmlspecialchars($product_info['name'])])];
+        if (isset($product_info['quantity'])) $lines[] = $lang->get('stock', ['count' => $product_info['quantity']]);
+        $price = $lang->get('price', ['price' => $product_info['price']]);
+        if (isset($product_info['dis_percent'], $product_info['discount'])) {
+            $price .= $lang->get('discount', ['percent' => $product_info['dis_percent']]);
+            if ($product_info['discount']) $price .= $lang->get('threshold', ['count' => $product_info['discount']]);
         }
-        $message['text'] .= "\r\n";
-        if (!is_null($product_info['description'])) $message['text'] .= "\xF0\x9F\x93\x83 Опис: " . htmlspecialchars($product_info['description']) . "\r\n";
+        $lines[] = $price;
+        if (isset($product_info['description'])) {
+            $lines[] = $lang->get('description', ['text' => htmlspecialchars($product_info['description'])]);
+        }
+        $message['text'] = implode("\n", $lines);
 
         if ($this->getConfig('type')) {
+            $id = $product_info['id'];
+            $back = ['text' => $lang->get('back'), 'callback_data' => 'c=oc&id=' . $product_info['category'] . '&np=' . $returnPage];
             if ($product_info['quantity'] === 0) {
-                $message['reply_markup'] = new InlineKeyboard(
-                    [['text' => 'Назад', 'callback_data' => 'c=oc&id=' . $product_info['category'] . '&np=' . $returnPage]]
-                );
+                $message['reply_markup'] = new InlineKeyboard([$back]);
                 return $message;
             }
-            try {
-                $amount = Orders::total($product_info, (int) $quantity);
-            } catch (\DomainException $e) {
-                return ['text' => $e->getMessage()];
-            }
-            $message['text'] .= "Купуючи товар, ви погоджуєтеся з умовами продажу.";
+            $amount = Orders::total($product_info, $quantity);
+            $message['text'] .= "\n" . $lang->get('agree');
             $message['reply_markup'] = new InlineKeyboard(
-                [['text' => "🛒 Купити за $amount ⭐", 'callback_data' => 'c=so&id=' . $product_info['id'] . '&qu=' . $quantity],
-                 ['text' => 'Умови продажу', 'callback_data' => 'c=terms']],
-                [['text' => "\xE2\x9E\x96", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . max(1, $quantity - 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage], ['text' => 'Кількість: ' . $quantity . ' шт', 'callback_data' => 'c=null'], ['text' => "\xE2\x9E\x95", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . ($quantity + 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
-                [['text' => 'Вказати кількість', 'callback_data' => 'c=mq&id=' . $product_info['id'] . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
-                [['text' => 'Назад', 'callback_data' => 'c=oc&id=' . $product_info['category'] . '&np=' . $returnPage]]
+                [['text' => $lang->get('buy', ['amount' => $amount]), 'callback_data' => "c=so&id=$id&qu=$quantity"],
+                 ['text' => $lang->get('terms'), 'callback_data' => 'c=terms']],
+                [['text' => $lang->get('quantity.minus'), 'callback_data' => "c=op&id=$id&rp=$returnPage&qu=" . max(1, $quantity - 1)],
+                 ['text' => $lang->get('quantity', ['count' => $quantity]), 'callback_data' => 'c=null'],
+                 ['text' => $lang->get('quantity.plus'), 'callback_data' => "c=op&id=$id&rp=$returnPage&qu=" . ($quantity + 1)]],
+                [['text' => $lang->get('quantity.edit'), 'callback_data' => "c=mq&id=$id&rp=$returnPage"]],
+                [$back]
             );
         } else {
             $quantity = Cart::getPositionQuantity($this->getCallbackQuery()->getFrom()->getId(), $product_info['id']);

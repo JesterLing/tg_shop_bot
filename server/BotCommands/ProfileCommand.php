@@ -2,45 +2,26 @@
 
 namespace Longman\TelegramBot\Commands\SystemCommands;
 
+use AdminPanel\Service\BotText;
 use Longman\TelegramBot\Commands\SystemCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-
-use Longman\TelegramBot\Request;
-
 use AdminPanel\Model\Users;
+use Longman\TelegramBot\Request;
 
 class ProfileCommand extends SystemCommand
 {
-
     protected $name = 'profile';
-    protected $description = 'Профиль';
     protected $usage = '/profile';
-    protected $version = '1.0.0';
 
     public function execute(): ServerResponse
     {
         if (!$this->getConfig('type')) return Request::emptyResponse();
-
-        $user_info = Users::getByID($this->getMessage()->getFrom()->getId());
-
-        if (empty($user_info['orders'])) $user_info['orders'] = 0;
-
-        return $this->replyToChat($this->buildMessage($user_info), [
-            'parse_mode' => 'html',
-        ]);
-    }
-
-    private function buildMessage($user_info)
-    {
-        $message = "";
-        if (isset($user_info['username'])) {
-            $message .= "\xF0\x9F\x91\xA4 Пользователь: <a href=\"tg://user?id=" . $user_info['id'] . "\">@" . htmlspecialchars($user_info['username']) . "</a>\n";
-        } elseif (isset($user_info['first_name']) || isset($user_info['last_name'])) {
-            $message .= "\xF0\x9F\x91\xA4 Пользователь: <a href=\"tg://user?id=" . $user_info['id'] . "\">" . htmlspecialchars(trim($user_info['first_name'] . ' ' . $user_info['last_name'])) . "</a>\n";
-        } else {
-            $message .= "\xF0\x9F\x91\xA4 Пользователь: <a href=\"tg://user?id=" . $user_info['id'] . "\">" . $user_info['id'] . "</a>\n";
-        }
-        $message .= "\xF0\x9F\x92\xB8 Количество покупок: " . $user_info['orders'] . "\n";
-        return $message;
+        $buyer = $this->getMessage()->getFrom()->getId();
+        $user = Users::getByID($buyer);
+        $name = isset($user['username']) ? '@' . $user['username'] : trim($user['first_name'] . ' ' . $user['last_name']);
+        $link = '<a href="tg://user?id=' . $buyer . '">' . htmlspecialchars($name ?: (string) $buyer) . '</a>';
+        return $this->replyToChat(BotText::buyer($buyer)->get('profile', [
+            'user' => $link, 'count' => $user['orders'],
+        ]), ['parse_mode' => 'html']);
     }
 }

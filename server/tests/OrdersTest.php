@@ -272,6 +272,19 @@ final class OrdersTest extends DatabaseTestCase
         self::assertNotNull($this->pdo->query('SELECT refunded_at FROM payments')->fetchColumn());
     }
 
+    public function testPaymentWithoutAnOrderIsReportedToAdministrators(): void
+    {
+        $this->pdo->exec('INSERT INTO admins (user_id, created_at, updated_at) VALUES (43, NOW(), NOW())');
+        $log = ini_set('error_log', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null');
+        try {
+            $this->pay(['sum' => 50, 'payload' => str_repeat('a', 32)], 'lost-charge');
+        } finally {
+            ini_set('error_log', $log);
+        }
+        self::assertSame(['43'], array_column(array_column($this->telegram->requests, 'params'), 'chat_id'));
+        self::assertStringContainsString('lost-charge', $this->telegram->requests[0]['params']['text']);
+    }
+
     public function testManualRefundAndReplayExclusion(): void
     {
         $id = $this->product();
@@ -358,7 +371,7 @@ final class OrdersTest extends DatabaseTestCase
         self::assertSame('delivered', $this->order()['status']);
         self::assertSame('sendDocument', $this->telegram->requests[1]['method']);
         self::assertSame($content, $this->telegram->requests[1]['params']['document']);
-        self::assertSame('purchase.txt', $this->telegram->filenames[1]);
+        self::assertSame('покупка.txt', $this->telegram->filenames[1]);
     }
 
     public function testTextAtMessageLimitAndRepeatedCharges(): void

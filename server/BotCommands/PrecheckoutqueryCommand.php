@@ -3,6 +3,7 @@
 namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use AdminPanel\Service\Orders;
+use AdminPanel\Service\BotText;
 use Longman\TelegramBot\Commands\SystemCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
 use Longman\TelegramBot\Request;
@@ -21,6 +22,13 @@ class PrecheckoutqueryCommand extends SystemCommand
         } catch (\Throwable) {
             $ok = false;
         }
-        return $query->answer($ok, $ok ? [] : ['error_message' => 'Рахунок недійсний. Оформіть покупку ще раз.']);
+        if ($ok) return $query->answer(true);
+        $user = $query->getFrom();
+        try {
+            $lang = BotText::buyer($user->getId(), $user->getLanguageCode());
+        } catch (\Throwable) {
+            $lang = new BotText($user->getLanguageCode() ?? 'uk');
+        }
+        return $query->answer(false, ['error_message' => $lang->get('invoice.invalid')]);
     }
 }

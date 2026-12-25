@@ -1,21 +1,26 @@
 <?php
+
 namespace Longman\TelegramBot\Commands\UserCommands;
 
+use AdminPanel\Service\BotText;
 use Longman\TelegramBot\Commands\UserCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Exception\TelegramException;
+use AdminPanel\Service\Support;
+use Longman\TelegramBot\Request;
 
 class SupportCommand extends UserCommand
 {
-
     protected $name = 'support';
-    protected $description = 'Поддежка';
     protected $usage = '/support';
-    protected $version = '1.0.0';
 
     public function execute(): ServerResponse
     {
-        return $this->replyToChat($this->getConfig('support'));
+        $message = $this->getMessage();
+        $buyer = $message->getFrom()->getId();
+        if ($message->getChat()->getType() !== 'private' || $message->getChat()->getId() !== $buyer) {
+            return Request::emptyResponse();
+        }
+        Support::open($buyer, strtolower((string) $message->getCommand()) === 'paysupport');
+        return $this->replyToChat(BotText::buyer($buyer)->get('support.prompt'));
     }
-
 }

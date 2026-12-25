@@ -11,6 +11,8 @@ use TelegramBot\InlineKeyboardPagination\InlineKeyboardPagination;
 
 use AdminPanel\Model\Purchases;
 use AdminPanel\Service\Orders;
+use AdminPanel\Service\BotText;
+use AdminPanel\Service\CatalogMessage;
 
 class OrdersCommand extends SystemCommand
 {
@@ -24,32 +26,32 @@ class OrdersCommand extends SystemCommand
         $query = $this->getCallbackQuery();
         $buyer = ($query ?? $this->getMessage())->getFrom()->getId();
         if ($query && $query->getMessage()->getChat()->getId() !== $buyer) return Request::emptyResponse();
+        $lang = BotText::buyer($buyer);
         $history = Purchases::getWithPositionsByUserID($buyer);
         if (!$history && $query) return Request::emptyResponse();
         $data = ['chat_id' => $buyer, 'parse_mode' => 'html', 'disable_web_page_preview' => true];
-        if (!$history) return Request::sendMessage($data + ['text' => 'Замовлень ще немає.']);
+        if (!$history) return Request::sendMessage($data + ['text' => $lang->get('orders.empty')]);
 
         parse_str($query?->getData() ?? '', $params);
         $page = $this->getInlineKeyboardHistory($history, $params['np'] ?? 1);
-        $data['text'] = $this->buildMessage($page['items']);
+        $data['text'] = $this->buildMessage($page['items'], $lang);
         foreach ($page['items'] as $order) {
             if ($order['status'] === 'delivered') {
                 $data['reply_markup']['inline_keyboard'][] = [
-                    ['text' => 'Переглянути ще раз', 'callback_data' => 'c=go&id=' . $order['id']],
+                    ['text' => $lang->get('order.view'), 'callback_data' => 'c=go&id=' . $order['id']],
                 ];
             }
         }
         if (count($page['keyboard']) > 1) $data['reply_markup']['inline_keyboard'][] = $page['keyboard'];
         if (!$query) return Request::sendMessage($data);
-        return Request::editMessageText($data + ['message_id' => $query->getMessage()->getMessageId()]);
+        return CatalogMessage::show($data, $query->getMessage());
     }
 
-    private function buildMessage(array $items)
+    private function buildMessage(array $items, BotText $lang)
     {
         $message = "";
         foreach ($items as $row) {
-            $message = "\xF0\x9F\x92\xA1 Замовлення: #<code>" . $row['id'] . "</code>\n";
-            $message .= "\xF0\x9F\x95\x90 Дата: " . (date('d.m.Y H:i', strtotime($row['created_at'])));
+            $message = $lang->get('order', ['id' => $row['id'], 'date' => date('d.m.Y H:i', strtotime($row['created_at']))]);
             if (!$this->getConfig('type')) {
                 $message .= "\n\xF0\x9F\x9A\x9A Доставка: ";
                 if ($row['delivery']) {
@@ -64,17 +66,17 @@ class OrdersCommand extends SystemCommand
                 $message .= "\n\xF0\x9F\x93\xB1 Номер: " . $row['number'];
             }
 
-            $message .= "\n\nСтатус: " . $row['status'];
+            $message .= "\n\n" . $lang->get('order.status', ['status' => $lang->get('status.' . $row['status'])]);
             foreach ($row['positions'] as $pos) {
-                $message .= "\n" . htmlspecialchars($pos['product']) . ' | ' . $pos['price'] . ' ⭐. | x' . $pos['quantity'] . ' шт.';
-                if (!is_null($pos['dis_percent']) && !is_null($pos['discount'])) {
-                    if ($pos['quantity'] >= $pos['discount']) {
-                        $message .= " \xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $pos['dis_percent'] . '%';
-                    }
+                $message .= "\n" . $lang->get('order.item', [
+                    'name' => htmlspecialchars($pos['product']), 'price' => $pos['price'], 'count' => $pos['quantity'],
+                ]);
+                if (isset($pos['dis_percent'], $pos['discount']) && $pos['quantity'] >= $pos['discount']) {
+                    $message .= $lang->get('discount', ['percent' => $pos['dis_percent']]);
                 }
-                $message .= ' = ' . Orders::total($pos, $pos['quantity']) . ' ⭐.';
+                $message .= $lang->get('order.subtotal', ['amount' => Orders::total($pos, $pos['quantity'])]);
             }
-            $message .= "\n\n\xF0\x9F\x92\xB0 Разом: " . $row['sum'] . ' ⭐.';
+            $message .= "\n\n" . $lang->get('order.total', ['amount' => $row['sum']]);
         }
         return $message;
     }

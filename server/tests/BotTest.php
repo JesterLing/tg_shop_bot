@@ -82,7 +82,7 @@ final class BotTest extends DatabaseTestCase
         $this->pdo->exec("INSERT INTO purchases (order_id, category, product, quantity, price, content_type, content)
             VALUES ($id, 'Books', 'Product', 1, 99, 'TEXT', 'private key')");
         $history = $this->message('/orders');
-        self::assertStringContainsString('pending', $history['text']);
+        self::assertStringContainsString('Очікує оплати', $history['text']);
         self::assertStringContainsString('99 ⭐', $history['text']);
         self::assertStringNotContainsString('private key', $history['text']);
         $this->pressButton("c=go&id=$id", 'answerCallbackQuery');

@@ -26,6 +26,20 @@ class Users
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public static function language(int $id, ?string $telegram = null): string
+    {
+        $sth = DB::prepare('SELECT COALESCE(s.language, ?, u.language_code)
+            FROM user u LEFT JOIN user_settings s ON s.user_id = u.id WHERE u.id = ?');
+        $sth->execute([$telegram, $id]);
+        return $sth->fetchColumn() ?: ($telegram ?? 'uk');
+    }
+
+    public static function setLanguage(int $id, string $language): void
+    {
+        DB::prepare('INSERT INTO user_settings (user_id, language) VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE language = ?')->execute([$id, $language, $language]);
+    }
+
     public static function getByID(int $user_id)
     {
         $sth = DB::prepare(

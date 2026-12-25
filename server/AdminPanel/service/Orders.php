@@ -43,7 +43,7 @@ final class Orders
         }
         $price = max(1, $price);
         if ($quantity < 1 || $quantity > intdiv(4294967295, $price)) {
-            throw new DomainException('Некоректна кількість товару.');
+            throw new OrderError('quantity.invalid');
         }
         return $price * $quantity;
     }
@@ -52,13 +52,14 @@ final class Orders
     {
         $order = self::reserve($buyer, $productId, $quantity);
         try {
+            $order['quantity'] = BotText::buyer($buyer)->get('invoice.quantity', ['count' => $order['quantity']]);
             $sent = (new Stars())->invoice($order);
         } catch (Throwable) {
             $sent = false;
         }
         if (!$sent) {
             self::expire($order['id'], true);
-            throw new DomainException('Не вдалося надіслати рахунок. Спробуйте ще раз.');
+            throw new OrderError('invoice.failed');
         }
     }
 
@@ -66,17 +67,17 @@ final class Orders
     {
         if ((!is_int($quantity) && !(is_string($quantity) && ctype_digit($quantity)))
             || $quantity < 1 || $quantity > 4294967295) {
-            throw new DomainException('Некоректна кількість товару.');
+            throw new OrderError('quantity.invalid');
         }
         $quantity = (int) $quantity;
         return self::transaction(function () use ($buyer, $productId, $quantity) {
             // Serialize the pending limit even when the buyer orders different products.
             if (!self::row('SELECT id FROM user WHERE id = ? FOR UPDATE', [$buyer])
                 || Settings::getOnly(['service'])['service']) {
-                throw new DomainException('Оформлення покупки тимчасово недоступно.');
+                throw new OrderError('unavailable');
             }
             $pending = self::row("SELECT COUNT(*) AS total FROM orders WHERE user_id = ? AND status = 'pending'", [$buyer]);
-            if ($pending['total'] >= 3) throw new DomainException('У вас уже є три неоплачені замовлення.');
+            if ($pending['total'] >= 3) throw new OrderError('pending.limit');
 
             $product = self::take($productId, $quantity);
             $sum = self::total($product, $quantity);
@@ -109,13 +110,13 @@ final class Orders
     {
         $product = self::row('SELECT * FROM products WHERE id = ? FOR UPDATE', [$id]);
         if (!$product || $product['hide'] || !$product['content_type'] || trim((string) $product['content']) === '') {
-            throw new DomainException('Товар недоступний.');
+            throw new OrderError('product.hidden');
         }
         $category = $product['cat_id'];
         $seen = [];
         while ($category !== null) {
             $row = self::row('SELECT * FROM categories WHERE id = ? FOR SHARE', [$category]);
-            if (!$row || $row['hide'] || isset($seen[$category])) throw new DomainException('Товар недоступний.');
+            if (!$row || $row['hide'] || isset($seen[$category])) throw new OrderError('product.hidden');
             $seen[$category] = true;
             $product['cname'] ??= $row['cname'];
             $category = $row['parent_id'];
@@ -123,7 +124,7 @@ final class Orders
 
         $units = Products::units($product);
         $stock = $units === null ? $product['quantity'] : count($units);
-        if ($stock !== null && $quantity > $stock) throw new DomainException('Недостатньо товару.');
+        if ($stock !== null && $quantity > $stock) throw new OrderError('quantity.excess');
         $remaining = $product['content'];
         if ($units !== null) {
             $divider = self::separator($product);
@@ -187,12 +188,16 @@ final class Orders
     public static function paid(int $buyer, string $payload, string $currency, int $amount, string $charge): void
     {
         if ($currency !== 'XTR' || $charge === '' || !preg_match('/^[a-f0-9]{32}$/D', $payload)) return;
-        $sale = self::transaction(function () use ($buyer, $payload, $amount, $charge) {
+        $unknown = false;
+        $sale = self::transaction(function () use ($buyer, $payload, $amount, $charge, &$unknown) {
             // Acquire the payment's foreign key lock before the product, as in reserve().
             if (!self::row('SELECT id FROM user WHERE id = ? FOR SHARE', [$buyer])) return null;
             $order = self::row('SELECT * FROM orders WHERE payload = ? AND user_id = ? AND sum = ? FOR UPDATE',
                 [$payload, $buyer, $amount]);
-            if (!$order) return null;
+            if (!$order) {
+                $unknown = true;
+                return null;
+            }
             $stock = self::row('SELECT p.id FROM products p JOIN purchases i ON i.product_id = p.id
                 WHERE i.order_id = ? FOR UPDATE', [$order['id']]);
             if (self::row('SELECT id FROM payments WHERE telegram_payment_charge_id = ?', [$charge])) return null;
@@ -236,6 +241,10 @@ final class Orders
             }
             return [$id, $low];
         });
+        if ($unknown) {
+            error_log("Stars payment without an order: $charge");
+            Notifier::admins("Отримано $amount ⭐ від покупця $buyer, але замовлення не знайдено. Платіж: $charge");
+        }
         if (!$sale) return;
 
         [$id, $low] = $sale;

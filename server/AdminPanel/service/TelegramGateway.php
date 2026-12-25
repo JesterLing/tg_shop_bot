@@ -42,7 +42,7 @@ final class TelegramGateway
             $stream = fopen('php://memory', 'w+b');
             fwrite($stream, $content);
             rewind($stream);
-            $name = 'purchase.txt';
+            $name = BotText::buyer($buyer)->get('purchase.file');
         } else {
             return Request::sendMessage([
                 'chat_id' => $buyer, 'text' => $content, 'link_preview_options' => ['is_disabled' => true],
