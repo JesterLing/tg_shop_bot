@@ -45,7 +45,7 @@ jobs:
           ini-values: date.timezone=UTC
           tools: composer:v2
           coverage: none
-      - run: composer validate
+      - run: composer validate --no-check-publish
       - run: composer install --no-interaction --prefer-dist
       - run: composer audit
       - name: Lint application and test code

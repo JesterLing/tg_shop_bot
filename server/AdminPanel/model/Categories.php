@@ -138,7 +138,14 @@ class Categories
 
     public static function deleteByID(int $id)
     {
-        $sth = DB::prepare('DELETE FROM `categories` WHERE `id` = ? OR `parent_id` = ?');
-        return $sth->execute([$id, $id]);
+        $sth = DB::prepare(
+            'WITH RECURSIVE tree AS (
+                SELECT id FROM categories WHERE id = ?
+                UNION DISTINCT
+                SELECT c.id FROM categories c JOIN tree t ON c.parent_id = t.id
+            )
+            DELETE categories FROM categories JOIN tree ON tree.id = categories.id'
+        );
+        return $sth->execute([$id]);
     }
 }
