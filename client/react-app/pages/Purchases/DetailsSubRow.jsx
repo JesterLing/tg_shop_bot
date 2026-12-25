@@ -6,8 +6,8 @@ import { useGetPurchQuery, useGetPaymentQuery } from '../../service/API';
 
 import styles from './DetailsSubRow.module.less';
 
-const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
-  const { payment } = row.original;
+const DetailsSubRow = ({ row, visibleColumns, setContentModal, onRefund, refreshing }) => {
+  const { payment, status } = row.original;
   const {
     data: purch,
     isLoading: isPurchLoading,
@@ -97,6 +97,16 @@ const DetailsSubRow = ({ row, rowProps, visibleColumns, setContentModal }) => {
               Ідентифікатор платежу: {pay.telegram_payment_charge_id || '—'}
             </div>
           </div>
+        )}
+        {['paid', 'delivered', 'refund_failed'].includes(status) && (
+          <Button
+            className="mt-20"
+            text="Повернути кошти"
+            color="red"
+            hollow={true}
+            disabled={refreshing}
+            onClick={() => onRefund(row.original)}
+          />
         )}
       </td>
     </tr>

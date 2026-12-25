@@ -5,6 +5,7 @@ import useTitle from '../../hooks/useTitle';
 import Alert from '../../components/UI/Alert';
 import Panels from './Panels';
 import InfoList from './InfoList';
+import Statistics from './Statistics';
 import Mailing from './Mailing';
 import { useDashboardInfoQuery } from '../../service/API';
 
@@ -27,6 +28,7 @@ const DashboardPage = () => {
         <section>
           <InfoList {...data.info} />
           <Panels {...data.stats} />
+          <Statistics />
           <Mailing />
         </section>
       )}

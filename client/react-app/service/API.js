@@ -11,13 +11,26 @@ export const baseQuery = fetchBaseQuery({
   }
 });
 
+const refreshMailings = (_, { dispatch, queryFulfilled }) => {
+  const refresh = async () => {
+    // RTK Query deduplicates a refresh against an in-flight poll with an older snapshot.
+    await dispatch(serviceAPI.util.getRunningQueryThunk('getMailings', undefined));
+    dispatch(serviceAPI.util.invalidateTags(['Mailings']));
+  };
+  return queryFulfilled.then(refresh, refresh);
+};
+
 export const serviceAPI = createApi({
   reducerPath: 'serviceAPI',
-  tagTypes: ['Categories', 'Goods', 'Settings', 'Admins'],
+  tagTypes: ['Categories', 'Goods', 'Settings', 'Admins', 'Purchases', 'Stats', 'Mailings'],
   baseQuery: baseQueryWithReauth,
   endpoints: (build) => ({
     dashboardInfo: build.query({
       query: () => `/dashboard`
+    }),
+    getStats: build.query({
+      query: ({ from, to }) => ({ url: '/stats', params: { from, to } }),
+      providesTags: ['Stats']
     }),
     loginBySecret: build.mutation({
       query: (secret) => ({
@@ -45,6 +58,7 @@ export const serviceAPI = createApi({
       queryFn: async (data, api) => {
         return new Promise(function (resolve) {
           var xhr = new XMLHttpRequest();
+          const { refreshToken } = api.getState().global;
           let retried = false;
           xhr.open('POST', '/files/upload', true);
           xhr.responseType = 'json';
@@ -59,7 +73,7 @@ export const serviceAPI = createApi({
             }
             if (xhr.status === 401 && !retried && api.getState().global.isAuth) {
               retried = true;
-              const refreshResult = await reAuthQuery(api);
+              const refreshResult = await reAuthQuery(api, undefined, refreshToken);
               if (refreshResult.data?.type === 'success') {
                 xhr.open('POST', '/files/upload', true);
                 xhr.send(data);
@@ -151,12 +165,21 @@ export const serviceAPI = createApi({
     getUsers: build.query({
       query: (id) => `/users`
     }),
+    getMailings: build.query({
+      query: () => '/mailings',
+      providesTags: ['Mailings']
+    }),
     mailing: build.mutation({
       query: (data) => ({
-        url: '/users/mailing',
+        url: '/mailings',
         method: 'POST',
         body: data
-      })
+      }),
+      onQueryStarted: refreshMailings
+    }),
+    cancelMailing: build.mutation({
+      query: (id) => ({ url: `/mailings/${id}/cancel`, method: 'POST', body: {} }),
+      onQueryStarted: refreshMailings
     }),
     getAdmins: build.query({
       query: () => `/settings/admins`,
@@ -180,7 +203,12 @@ export const serviceAPI = createApi({
       invalidatesTags: ['Admins']
     }),
     getPurchases: build.query({
-      query: () => `/purchases`
+      query: () => `/purchases`,
+      providesTags: ['Purchases']
+    }),
+    refundPurchase: build.mutation({
+      query: (id) => ({ url: `/purchases/${id}/refund`, method: 'POST', body: {} }),
+      invalidatesTags: ['Purchases', 'Stats']
     }),
     getPurch: build.query({
       query: (id) => `/purchases/${id}`
@@ -205,6 +233,7 @@ export const serviceAPI = createApi({
 
 export const {
   useDashboardInfoQuery,
+  useGetStatsQuery,
   useLoginBySecretMutation,
   useFirstStartQuery,
   useSetFirstStartMutation,
@@ -221,8 +250,11 @@ export const {
   useDelProductMutation,
   useUploadMutation,
   useGetUsersQuery,
+  useGetMailingsQuery,
   useMailingMutation,
+  useCancelMailingMutation,
   useGetPurchasesQuery,
+  useRefundPurchaseMutation,
   useGetPurchQuery,
   useGetPaymentQuery,
   useGetSettingsQuery,

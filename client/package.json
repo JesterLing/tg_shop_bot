@@ -29,11 +29,13 @@
     "less-loader": "^11.1.0",
     "mini-css-extract-plugin": "^2.7.2",
     "prettier": "^2.8.8",
+    "react-test-renderer": "18.2.0",
     "style-loader": "^3.3.2",
     "webpack": "^5.82.1",
     "webpack-cli": "^5.1.1"
   },
   "scripts": {
+    "test": "node --test tests/admin.test.js",
     "dev": "webpack --env NODE_ENV=development --mode development",
     "prod": "webpack --env NODE_ENV=production --mode production",
     "watch": "webpack --progress --watch --env NODE_ENV=development --mode development"

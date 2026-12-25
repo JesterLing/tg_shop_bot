@@ -4,8 +4,10 @@ import Layout from '../../components/Layout/Layout';
 import useTitle from '../../hooks/useTitle';
 import DataTable from '../../components/DataTable/DataTable';
 import Alert from '../../components/UI/Alert';
+import Button from '../../components/UI/Button';
+import LoadingButton from '../../components/UI/LoadingButton';
 import Modal from '../../components/UI/Modal';
-import { useGetPurchasesQuery } from '../../service/API';
+import { useGetPurchasesQuery, useRefundPurchaseMutation } from '../../service/API';
 import { collectUserName, formatTimesmap } from '../../components/Utils';
 import DetailsSubRow from './DetailsSubRow';
 
@@ -14,8 +16,23 @@ import styles from '../../components/DataTable/DataTable.module.less';
 const Purchases = () => {
   useTitle('Покупки');
 
-  const { data, isLoading, isError, error } = useGetPurchasesQuery();
+  const { data, isLoading, isFetching, isError, error } = useGetPurchasesQuery();
   const [contentModal, setContentModal] = useState({ visible: false, content: '' });
+  const [order, setOrder] = useState(null);
+  const [refund, { isLoading: refunding, error: refundError, isSuccess, reset }] =
+    useRefundPurchaseMutation();
+
+  const closeRefund = () => {
+    if (!refunding) {
+      setOrder(null);
+      reset();
+    }
+  };
+
+  const confirmRefund = async () => {
+    const result = await refund(order.id);
+    if (!result.error) setOrder(null);
+  };
 
   const columns = useMemo(() => {
     return [
@@ -97,19 +114,62 @@ const Purchases = () => {
   };
 
   const renderRowSubComponent = useCallback(
-    ({ row, rowProps, visibleColumns }) => (
+    ({ row, visibleColumns }) => (
       <DetailsSubRow
         row={row}
-        rowProps={rowProps}
         visibleColumns={visibleColumns}
         setContentModal={setContentModal}
+        onRefund={setOrder}
+        refreshing={isFetching || refunding}
       />
     ),
-    []
+    [isFetching, refunding]
   );
 
   return (
     <Layout>
+      {isSuccess && (
+        <Alert type="okay" icon={true} delay={5000}>
+          Кошти повернено покупцеві.
+        </Alert>
+      )}
+      {order && (
+        <Modal
+          header="Повернення коштів"
+          visible={{ get: true, set: closeRefund }}
+          buttons={() => (
+            <>
+              <Button
+                text={refundError ? 'Закрити' : 'Скасувати'}
+                color="gray"
+                hollow={true}
+                disabled={refunding}
+                onClick={closeRefund}
+              />
+              {!refundError && (
+                <LoadingButton
+                  text="Підтвердити повернення"
+                  color="red"
+                  className="align-right"
+                  loading={refunding}
+                  disabled={refunding}
+                  onClick={confirmRefund}
+                />
+              )}
+            </>
+          )}>
+          {refundError ? (
+            <Alert type="danger" icon={true}>
+              {refundError.data?.message || 'Не вдалося повернути кошти.'}
+            </Alert>
+          ) : (
+            <p>
+              Повернути покупцеві {order.sum} ⭐ за замовлення №{order.id}? Скасувати повернення
+              неможливо. Виданий товар не повернеться у продаж.
+            </p>
+          )}
+        </Modal>
+      )}
       {isError && (
         <Alert type="danger" icon={true}>
           {error.data?.message || 'Не вдалося завантажити покупки.'}

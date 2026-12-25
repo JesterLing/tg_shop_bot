@@ -57,6 +57,7 @@ const UploadImage = ({ image, setImage }) => {
       return false;
     }
     let formData = new FormData();
+    formData.append('kind', 'image');
     formData.append('files[]', e.target.files[0]);
     const { data } = await upload(formData);
     if (data?.type == 'success') {

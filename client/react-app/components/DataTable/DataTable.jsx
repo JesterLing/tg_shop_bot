@@ -6,7 +6,7 @@ import TableSearch from "./TableSearch";
 
 import styles from "./DataTable.module.less";
 
-const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = null, setSelectedRows = null, getRowId, group }) => {
+const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = null, setSelectedRows = null, getRowId, group, preserveState = false }) => {
   const {
     state,
     toggleAllRowsExpanded,
@@ -29,7 +29,16 @@ const DataTable = ({columns, data, renderRowSubComponent = null, selectedRows = 
     previousPage,
     setPageSize 
   } = 
-  useTable({ columns, data, getRowId }, useGlobalFilter, useGroupBy, useSortBy, useExpanded, usePagination, useRowSelect );
+  useTable({
+    columns, data, getRowId,
+    autoResetPage: !preserveState,
+    autoResetGlobalFilter: !preserveState,
+    autoResetSortBy: !preserveState
+  }, useGlobalFilter, useGroupBy, useSortBy, useExpanded, usePagination, useRowSelect );
+
+  useEffect(() => {
+    if (preserveState) gotoPage(0);
+  }, [preserveState, gotoPage, state.globalFilter, state.sortBy]);
 
   useEffect(() => {
     if(setSelectedRows && selectedRows) setSelectedRows(selectedFlatRows);

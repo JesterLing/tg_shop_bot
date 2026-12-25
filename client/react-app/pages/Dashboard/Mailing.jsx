@@ -1,7 +1,8 @@
 import React, { useRef, useState } from "react";
 
 import PopupEmojiPicker from "../../components/PopupEmojiPicker/PopupEmojiPicker";
-import Button from "../../components/UI/Button";
+import LoadingButton from "../../components/UI/LoadingButton";
+import MailingList from "./MailingList";
 import { useMailingMutation } from "../../service/API";
 import styles from "./Mailing.module.less";
 import Alert from "../../components/UI/Alert";
@@ -11,9 +12,11 @@ const Mailing = () => {
     const emojiBtnRef = useRef(null);
     const [send, { isLoading, isError, error, data }] = useMailingMutation();
 
-    const handleSubmit = () => {
-        if(mailing) {
-            send({ message: mailing });
+    const handleSubmit = async () => {
+        if (!mailing.trim() || isLoading) return;
+        const result = await send({ message: mailing });
+        if (result.data?.type === 'success') {
+            setMailing(current => current === mailing ? '' : current);
         }
     } 
 
@@ -22,7 +25,7 @@ const Mailing = () => {
             <h4 className="mt-20">Розсилка</h4>
             {(isError || data) && (
                 <Alert type={isError || data.type === 'error' ? 'danger' : 'okay'} icon={true} delay={5000}>
-                    {error?.data?.message || data?.message || (data?.type === 'success' ? 'Розсилку розпочато.' : 'Не вдалося розпочати розсилку.')}
+                    {error?.data?.message || data?.message || (data?.type === 'success' ? 'Розсилку додано до черги.' : 'Не вдалося створити розсилку.')}
                 </Alert>
             )}
             <div className="row">
@@ -57,10 +60,11 @@ const Mailing = () => {
                 </div>
                 <div className="col-1">
                     <div className="form-group" style={{ textAlign: 'right' }}>
-                        <Button text="Надіслати" color="blue" onClick={handleSubmit} disabled={isLoading}/>
+                        <LoadingButton text="Надіслати" color="blue" onClick={handleSubmit} loading={isLoading} disabled={isLoading || !mailing.trim()} />
                     </div>
                 </div>
             </div>
+            <MailingList />
         </div>
     );
 }

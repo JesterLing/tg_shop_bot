@@ -21,6 +21,9 @@ const globalSlice = createSlice({
       state.refreshToken = payload.refresh_token;
       state.user = payload.user;
     },
+    rotateRefresh: (state, { payload }) => {
+      state.refreshToken = payload;
+    },
     deauth: (state) => {
       state.isAuth = false;
       state.refreshToken = null;
@@ -35,6 +38,6 @@ const globalSlice = createSlice({
   }
 });
 
-export const { setUploadProgress, auth, deauth, toggleTheme, toggleMenu } =
+export const { setUploadProgress, auth, rotateRefresh, deauth, toggleTheme, toggleMenu } =
   globalSlice.actions;
 export default globalSlice.reducer;
