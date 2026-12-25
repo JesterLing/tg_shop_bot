@@ -21,13 +21,13 @@ class Purchases
             FROM 
                 orders 
             LEFT JOIN user ON user.id = orders.user_id 
-            LEFT JOIN payments ON payments.order_id = orders.id'
+            LEFT JOIN payments ON payments.order_id = orders.id ORDER BY orders.id DESC'
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public static function getPositionsByID(int $order_id)
     {
-        $sth = DB::prepare('SELECT purchases.*, orders.status FROM purchases JOIN orders ON orders.id = purchases.order_id WHERE purchases.order_id = ?');
+        $sth = DB::prepare('SELECT purchases.*, orders.status FROM purchases JOIN orders ON orders.id = purchases.order_id WHERE purchases.order_id = ? ORDER BY purchases.id');
         $sth->execute([$order_id]);
         return $sth->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -44,7 +44,7 @@ class Purchases
             WHERE 
                 orders.user_id = ? 
             ORDER BY 
-                created_at DESC'
+                orders.created_at DESC, orders.id DESC'
         );
         $sth->execute([$user_id]);
         $products = $sth->fetchAll(PDO::FETCH_ASSOC);

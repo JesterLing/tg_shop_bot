@@ -5,10 +5,34 @@ namespace AdminPanel\Service;
 use AdminPanel\Model\Files;
 use AdminPanel\Model\Settings;
 use AdminPanel\Module\DB;
+use GuzzleHttp\Client;
+use Longman\TelegramBot\Commands\SystemCommands\GenericmessageCommand;
+use Longman\TelegramBot\Commands\SystemCommands\PrecheckoutqueryCommand;
+use Longman\TelegramBot\Entities\ServerResponse;
+use Longman\TelegramBot\Entities\Update;
+use Longman\TelegramBot\Request;
 use Longman\TelegramBot\Telegram;
 
 final class BotFactory
 {
+    private static ?Client $client = null;
+
+    public static function setClient(Client $client): void
+    {
+        self::$client = $client;
+        Request::setClient($client);
+    }
+
+    public static function client(int $timeout = 30): Client
+    {
+        return self::$client ?? new Client([
+            'base_uri' => 'https://api.telegram.org',
+            'connect_timeout' => 3,
+            'timeout' => $timeout,
+            'allow_redirects' => false,
+        ]);
+    }
+
     public static function webhookSecret(): string
     {
         return hash_hmac('sha256', 'telegram-webhook', $_ENV['KEY']);
@@ -17,7 +41,23 @@ final class BotFactory
     public static function create(): Telegram
     {
         $config = Settings::getAll();
-        $telegram = new Telegram($config['api_key'], $config['bot_username']);
+        Request::setClient(self::client());
+        $telegram = new class($config['api_key'], $config['bot_username']) extends Telegram {
+            public function processUpdate(Update $update): ServerResponse
+            {
+                // Longman records the update before dispatch. Payment retries must instead
+                // be deduplicated by the charge committed with the order.
+                if ($update->getPreCheckoutQuery()) {
+                    require_once dirname(__DIR__, 2) . '/BotCommands/PrecheckoutqueryCommand.php';
+                    Request::setClient(BotFactory::client(7));
+                    return (new PrecheckoutqueryCommand($this, $update))->execute();
+                }
+                if ($update->getMessage()?->getSuccessfulPayment()) {
+                    return (new GenericmessageCommand($this, $update))->execute();
+                }
+                return parent::processUpdate($update);
+            }
+        };
         $telegram->addCommandsPath(dirname(__DIR__, 2) . '/BotCommands');
         $telegram->enableExternalMySql(DB::getPdo());
         $telegram->setDownloadPath(dirname(__DIR__, 3) . '/public/Download');

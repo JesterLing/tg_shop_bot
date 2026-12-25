@@ -53,7 +53,22 @@ class Products
     {
         $product = self::getByID($id);
         if (!$product || $product['hide'] || !Categories::isVisible($product['category'])) return false;
+        $units = self::units($product);
+        if ($units !== null) $product['quantity'] = count($units);
         return $product;
+    }
+
+    public static function units(array $product): ?array
+    {
+        if (!in_array($product['content_type'], ['TEXT_LINES', 'TEXT_SEPARATED'], true)) return null;
+        $content = (string) $product['content'];
+        if ($product['content_type'] === 'TEXT_LINES') {
+            $units = preg_split('/\r\n?|\n/', $content);
+        } else {
+            if ((string) $product['divider'] === '') return [];
+            $units = explode($product['divider'], $content);
+        }
+        return array_values(array_filter($units, static fn ($item) => trim($item) !== ''));
     }
 
     public static function getByCtgID(int $category_id)
@@ -128,7 +143,12 @@ class Products
                 `content` = ?,
                 `version` = `version` + 1
             WHERE
-                `id` = ? AND `version` = ?'
+                `id` = ? AND `version` = ?
+                AND ((content_type <=> ? AND BINARY divider <=> BINARY ?)
+                    OR NOT EXISTS (
+                        SELECT 1 FROM purchases p JOIN orders o ON o.id = p.order_id
+                        WHERE p.product_id = products.id AND o.status IN (\'pending\', \'paid\', \'refund_failed\')
+                    ))'
         );
         $sth->bindValue(1, $product['category'], PDO::PARAM_INT);
         $sth->bindValue(2, $product['name'], PDO::PARAM_STR);
@@ -144,6 +164,9 @@ class Products
         $sth->bindValue(12, $product['content'], PDO::PARAM_STR);
         $sth->bindValue(13, $product['id'], PDO::PARAM_INT);
         $sth->bindValue(14, $product['version'] ?? null, PDO::PARAM_INT);
+        // Outstanding reservations must remain compatible with the stock format.
+        $sth->bindValue(15, $product['content_type']);
+        $sth->bindValue(16, $product['divider']);
         $sth->execute();
         return $sth->rowCount() === 1;
     }
@@ -161,6 +184,8 @@ class Products
         if ((!is_int($price) && !(is_string($price) && ctype_digit($price))) || $price < 1 || $price > 4294967295) {
             throw new \InvalidArgumentException('Ціна має бути додатним цілим числом у Stars.');
         }
+        $units = self::units($product);
+        if ($units !== null) $product['quantity'] = count($units);
         if ($product['content_type'] == 'FILE') {
             $product['content'] = implode(',', array_column($product['content'], 'id'));
         }

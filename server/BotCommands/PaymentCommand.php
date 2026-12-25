@@ -11,6 +11,7 @@ use Longman\TelegramBot\Request;
 
 use AdminPanel\Model\Purchases;
 use AdminPanel\Model\Cart;
+use AdminPanel\Service\Orders;
 
 class PaymentCommand extends SystemCommand
 {
@@ -24,11 +25,15 @@ class PaymentCommand extends SystemCommand
     public function execute(): ServerResponse
     {
         if ($this->getConfig('type', 1)) {
-            $text = 'Оформлення покупки тимчасово недоступно.';
-            if ($this->getCallbackQuery() !== null) {
-                return $this->getCallbackQuery()->answer(['text' => $text, 'show_alert' => true]);
+            $query = $this->getCallbackQuery();
+            if (!$query) return $this->replyToChat('Оформлення покупки тимчасово недоступно. Виберіть товар у каталозі.');
+            parse_str($query->getData(), $params);
+            try {
+                Orders::buy($query->getFrom()->getId(), (int) ($params['id'] ?? 0), $params['qu'] ?? null);
+            } catch (\DomainException $e) {
+                return $query->answer(['text' => $e->getMessage(), 'show_alert' => true]);
             }
-            return $this->replyToChat($text);
+            return $query->answer();
         }
 
         if ($this->getCallbackQuery() !== null) {

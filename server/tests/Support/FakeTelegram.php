@@ -16,6 +16,7 @@ use Psr\Http\Message\RequestInterface;
 final class FakeTelegram
 {
     public array $requests = [];
+    public array $filenames = [];
     public readonly Client $client;
     private array $responses = [];
 
@@ -25,7 +26,7 @@ final class FakeTelegram
             'base_uri' => 'https://telegram.invalid',
             'handler' => HandlerStack::create($this->respond(...)),
         ]);
-        Request::setClient($this->client);
+        BotFactory::setClient($this->client);
     }
 
     public function queue(array $response): void
@@ -59,6 +60,9 @@ final class FakeTelegram
         if (str_starts_with($type, 'application/json')) {
             $params = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
         } elseif (preg_match('/multipart\/form-data; boundary=(.+)/', $type, $match)) {
+            if (preg_match('/filename="([^"]+)"/', $body, $filename)) {
+                $this->filenames[count($this->requests)] = $filename[1];
+            }
             $params = [];
             foreach (explode('--' . $match[1], $body) as $part) {
                 if (preg_match('/name="([^"]+)".*?\r\n\r\n(.*)\r\n$/s', $part, $fields)) {

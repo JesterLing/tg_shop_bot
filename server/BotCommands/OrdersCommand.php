@@ -10,53 +10,45 @@ use TelegramBot\InlineKeyboardPagination\Exceptions\InlineKeyboardPaginationExce
 use TelegramBot\InlineKeyboardPagination\InlineKeyboardPagination;
 
 use AdminPanel\Model\Purchases;
+use AdminPanel\Service\Orders;
 
 class OrdersCommand extends SystemCommand
 {
     protected $name = 'orders';
-    protected $description = 'Заказы';
+    protected $description = 'Замовлення';
     protected $usage = '/orders';
     protected $version = '1.0.0';
 
     public function execute(): ServerResponse
     {
-        if ($this->getCallbackQuery() !== null) {
-            $params = InlineKeyboardPagination::getParametersFromCallbackData($this->getCallbackQuery()->getData());
-            $hst = Purchases::getWithPositionsByUserID($this->getCallbackQuery()->getFrom()->getId());
-            if (!$hst) return Request::emptyResponse();
-            $data = [
-                'chat_id'    => $this->getCallbackQuery()->getMessage()->getChat()->getId(),
-                'message_id' => $this->getCallbackQuery()->getMessage()->getMessageId(),
-                'parse_mode' => 'html',
-                'disable_web_page_preview' => true,
-            ];
-            if ($pagination = $this->getInlineKeyboardHistory($hst, $params['np'] ?? 1)) {
-                if (count($pagination['keyboard']) > 1) $data['reply_markup']['inline_keyboard'][] = $pagination['keyboard'];
-            }
+        $query = $this->getCallbackQuery();
+        $buyer = ($query ?? $this->getMessage())->getFrom()->getId();
+        if ($query && $query->getMessage()->getChat()->getId() !== $buyer) return Request::emptyResponse();
+        $history = Purchases::getWithPositionsByUserID($buyer);
+        if (!$history && $query) return Request::emptyResponse();
+        $data = ['chat_id' => $buyer, 'parse_mode' => 'html', 'disable_web_page_preview' => true];
+        if (!$history) return Request::sendMessage($data + ['text' => 'Замовлень ще немає.']);
 
-            $data['text'] = $this->buildMessage($pagination['items']);
-            return Request::editMessageText($data);
-        } else {
-            $hst = Purchases::getWithPositionsByUserID($this->getMessage()->getFrom()->getId());
-            if (empty($hst)) {
-                return $this->replyToChat("Заказов еще не было");
-            }
-            if ($pagination = $this->getInlineKeyboardHistory($hst)) {
-                if (count($pagination['keyboard']) > 1) $keyboard['inline_keyboard'][] = $pagination['keyboard'];
-                return $this->replyToChat($this->buildMessage($pagination['items']), [
-                    'parse_mode' => 'html',
-                    'disable_web_page_preview' => true,
-                    'reply_markup' => $keyboard ?? null,
-                ]);
+        parse_str($query?->getData() ?? '', $params);
+        $page = $this->getInlineKeyboardHistory($history, $params['np'] ?? 1);
+        $data['text'] = $this->buildMessage($page['items']);
+        foreach ($page['items'] as $order) {
+            if ($order['status'] === 'delivered') {
+                $data['reply_markup']['inline_keyboard'][] = [
+                    ['text' => 'Переглянути ще раз', 'callback_data' => 'c=go&id=' . $order['id']],
+                ];
             }
         }
+        if (count($page['keyboard']) > 1) $data['reply_markup']['inline_keyboard'][] = $page['keyboard'];
+        if (!$query) return Request::sendMessage($data);
+        return Request::editMessageText($data + ['message_id' => $query->getMessage()->getMessageId()]);
     }
 
     private function buildMessage(array $items)
     {
         $message = "";
         foreach ($items as $row) {
-            $message = "\xF0\x9F\x92\xA1 Заказ: #<code>" . $row['id'] . "</code>\n";
+            $message = "\xF0\x9F\x92\xA1 Замовлення: #<code>" . $row['id'] . "</code>\n";
             $message .= "\xF0\x9F\x95\x90 Дата: " . (date('d.m.Y H:i', strtotime($row['created_at'])));
             if (!$this->getConfig('type')) {
                 $message .= "\n\xF0\x9F\x9A\x9A Доставка: ";
@@ -74,17 +66,15 @@ class OrdersCommand extends SystemCommand
 
             $message .= "\n\nСтатус: " . $row['status'];
             foreach ($row['positions'] as $pos) {
-                $discount = 0;
                 $message .= "\n" . htmlspecialchars($pos['product']) . ' | ' . $pos['price'] . ' ⭐. | x' . $pos['quantity'] . ' шт.';
                 if (!is_null($pos['dis_percent']) && !is_null($pos['discount'])) {
                     if ($pos['quantity'] >= $pos['discount']) {
-                        $discount = intdiv($pos['price'] * $pos['dis_percent'] + 50, 100);
                         $message .= " \xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $pos['dis_percent'] . '%';
                     }
                 }
-                $message .= ' = ' . ($pos['price'] - $discount) * $pos['quantity'] . ' ⭐.';
+                $message .= ' = ' . Orders::total($pos, $pos['quantity']) . ' ⭐.';
             }
-            $message .= "\n\n\xF0\x9F\x92\xB0 Итоговая сумма: " . $row['sum'] . ' ⭐.';
+            $message .= "\n\n\xF0\x9F\x92\xB0 Разом: " . $row['sum'] . ' ⭐.';
         }
         return $message;
     }

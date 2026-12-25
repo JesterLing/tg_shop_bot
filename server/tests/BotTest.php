@@ -90,8 +90,9 @@ final class BotTest extends DatabaseTestCase
             array_column($this->telegram->requests, 'method'));
     }
 
-    public function testDigitalCheckoutAndLegacyButtonsCannotChargeOrDeliver(): void
+    public function testDisabledDigitalCheckoutAndLegacyButtonsCannotChargeOrDeliver(): void
     {
+        Settings::saveOnly(['service' => 1]);
         Products::addNew($this->productData());
         $id = $this->pdo->lastInsertId();
         self::assertStringContainsString('тимчасово недоступно', $this->message('/payment')['text']);

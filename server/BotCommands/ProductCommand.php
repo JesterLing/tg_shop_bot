@@ -12,6 +12,7 @@ use Longman\TelegramBot\Entities\InlineKeyboard;
 
 use AdminPanel\Model\Products;
 use AdminPanel\Model\Cart;
+use AdminPanel\Service\Orders;
 
 class ProductCommand extends UserCommand
 {
@@ -50,7 +51,7 @@ class ProductCommand extends UserCommand
                 $quantity = trim($this->getMessage()->getText(true));
                 if (ctype_digit($quantity) && $quantity <= 4294967295) {
                     if ($quantity < 1) {
-                        return $this->replyToChat('Количество должно быть > 0 Введите свое количество:');
+                        return $this->replyToChat('Введіть цілу кількість від 1.');
                     }
                     $product = Products::getVisibleByID($conversation->notes['id']);
                     if (!$product) {
@@ -59,7 +60,7 @@ class ProductCommand extends UserCommand
                     }
                     if (!is_null($product['quantity'])) {
                         if ($quantity > $product['quantity']) {
-                            return $this->replyToChat('Такого количества товара нет в наличии. Введите свое количество:');
+                            return $this->replyToChat('Недостатньо товару. Введіть меншу кількість.');
                         }
                     }
                     $conversation->notes['quantity'] = $quantity;
@@ -73,10 +74,10 @@ class ProductCommand extends UserCommand
                     $conversation->stop();
                     return Request::sendMessage($message);
                 } else {
-                    return $this->replyToChat('Введите свое количество:');
+                    return $this->replyToChat('Введіть кількість товару.');
                 }
             }
-            return $this->replyToChat('Недопустимый вызов команды');
+            return $this->replyToChat('Виберіть товар у каталозі.');
         }
     }
 
@@ -84,14 +85,14 @@ class ProductCommand extends UserCommand
     {
         $message['text'] = '';
         $message['text'] .= "\xF0\x9F\x93\x83 Товар: " . htmlspecialchars($product_info['name']) . "\r\n";
-        if (!is_null($product_info['quantity'])) $message['text'] .= "\xF0\x9F\x92\xAF Количество: " . $product_info['quantity'] . " шт.\r\n";
-        $message['text'] .= "\xF0\x9F\x92\xB0 Цена: " . $product_info['price'] . ' ⭐';
+        if (!is_null($product_info['quantity'])) $message['text'] .= "\xF0\x9F\x92\xAF Кількість: " . $product_info['quantity'] . " шт.\r\n";
+        $message['text'] .= "\xF0\x9F\x92\xB0 Ціна: " . $product_info['price'] . ' ⭐';
         if (!is_null($product_info['dis_percent']) && !is_null($product_info['discount'])) {
             $message['text'] .= "\xE2\x9D\x97\xF0\x9F\x8E\x81 -" . $product_info['dis_percent'] . '%';
-            if ($product_info['discount'] != 0) $message['text'] .= ' при покупке от ' . $product_info['discount'] . ' шт.';
+            if ($product_info['discount'] != 0) $message['text'] .= ' при купівлі від ' . $product_info['discount'] . ' шт.';
         }
         $message['text'] .= "\r\n";
-        if (!is_null($product_info['description'])) $message['text'] .= "\xF0\x9F\x93\x83 Описание: " . htmlspecialchars($product_info['description']) . "\r\n";
+        if (!is_null($product_info['description'])) $message['text'] .= "\xF0\x9F\x93\x83 Опис: " . htmlspecialchars($product_info['description']) . "\r\n";
 
         if ($this->getConfig('type')) {
             if ($product_info['quantity'] === 0) {
@@ -100,10 +101,17 @@ class ProductCommand extends UserCommand
                 );
                 return $message;
             }
+            try {
+                $amount = Orders::total($product_info, (int) $quantity);
+            } catch (\DomainException $e) {
+                return ['text' => $e->getMessage()];
+            }
+            $message['text'] .= "Купуючи товар, ви погоджуєтеся з умовами продажу.";
             $message['reply_markup'] = new InlineKeyboard(
-                [['text' => "\xF0\x9F\x9B\x92 Купить", 'callback_data' => 'c=so&id=' . $product_info['id'] . '&qu=' . $quantity]],
-                [['text' => "\xE2\x9E\x96", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . max(1, $quantity - 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage], ['text' => 'Количество: ' . $quantity . ' шт', 'callback_data' => 'c=null'], ['text' => "\xE2\x9E\x95", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . ($quantity + 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
-                [['text' => 'Свое количество', 'callback_data' => 'c=mq&id=' . $product_info['id'] . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
+                [['text' => "🛒 Купити за $amount ⭐", 'callback_data' => 'c=so&id=' . $product_info['id'] . '&qu=' . $quantity],
+                 ['text' => 'Умови продажу', 'callback_data' => 'c=terms']],
+                [['text' => "\xE2\x9E\x96", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . max(1, $quantity - 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage], ['text' => 'Кількість: ' . $quantity . ' шт', 'callback_data' => 'c=null'], ['text' => "\xE2\x9E\x95", 'callback_data' => 'c=op&id=' . $product_info['id'] . '&qu=' . ($quantity + 1) . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
+                [['text' => 'Вказати кількість', 'callback_data' => 'c=mq&id=' . $product_info['id'] . '&cid=' . $product_info['category'] . '&rp=' . $returnPage]],
                 [['text' => 'Назад', 'callback_data' => 'c=oc&id=' . $product_info['category'] . '&np=' . $returnPage]]
             );
         } else {

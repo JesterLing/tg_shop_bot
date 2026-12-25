@@ -11,6 +11,8 @@ use Longman\TelegramBot\Entities\InlineKeyboard;
 
 use AdminPanel\Model\Cart;
 use AdminPanel\Model\Products;
+use AdminPanel\Model\Settings;
+use AdminPanel\Service\Orders;
 
 /**
  * Callback query command
@@ -83,7 +85,7 @@ class CallbackqueryCommand extends SystemCommand
                 Request::editMessageText([
                     'chat_id' => $chat_id,
                     'message_id' => $message_id,
-                    'text' => 'Введите свое количество:',
+                    'text' => 'Введіть кількість товару',
                     'reply_markup' => ['inline_keyboard' => []]
                 ]);
 
@@ -186,6 +188,15 @@ class CallbackqueryCommand extends SystemCommand
                     Request::editMessageText($data);
                 }
 
+                break;
+            case 'terms':
+                $terms = Settings::getOnly(['terms'])['terms'];
+                Request::sendMessage(['chat_id' => $user_id, 'text' => $terms ?: 'Умови продажу ще не додано.']);
+                break;
+            case 'go':
+                if (!isset($params['id']) || !Orders::view($params['id'], $user_id)) {
+                    return $this->getCallbackQuery()->answer(['text' => 'Замовлення недоступне.']);
+                }
                 break;
             case 'so':
                 return $this->telegram->executeCommand('payment');

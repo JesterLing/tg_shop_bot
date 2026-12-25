@@ -3,7 +3,7 @@ namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use Longman\TelegramBot\Commands\SystemCommand;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Entities\CallbackQuery;
+use AdminPanel\Service\Orders;
 use Longman\TelegramBot\Request;
 use Longman\TelegramBot\Conversation;
 
@@ -32,6 +32,11 @@ class GenericmessageCommand extends SystemCommand
     public function execute(): ServerResponse
     {
         $message = $this->getMessage();
+        if ($payment = $message->getSuccessfulPayment()) {
+            Orders::paid($message->getFrom()->getId(), $payment->getInvoicePayload(),
+                $payment->getCurrency(), $payment->getTotalAmount(), $payment->getTelegramPaymentChargeId());
+            return Request::emptyResponse();
+        }
         $message_text = $message->getText(true);
 
 

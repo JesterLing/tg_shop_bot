@@ -7,9 +7,25 @@ use GuzzleHttp\Psr7\Response;
 
 use AdminPanel\Model\Purchases;
 use AdminPanel\Model\Files;
+use AdminPanel\Service\BotFactory;
+use AdminPanel\Service\Orders;
 
 final class PurchasesController
 {
+    public function refund(ServerRequest $request, Response $response): Response
+    {
+        try {
+            BotFactory::create();
+            Orders::refund((int) ($request->getQueryParams()['id'] ?? 0), 'Повернення адміністратором');
+            $result = ['type' => 'success'];
+        } catch (\DomainException $e) {
+            $response = $response->withStatus(409);
+            $result = ['type' => 'error', 'message' => $e->getMessage()];
+        }
+        $response->getBody()->write(json_encode($result));
+        return $response;
+    }
+
     public function get(ServerRequest $request, Response $response): Response
     {
         $result = [];
@@ -41,7 +57,7 @@ final class PurchasesController
         $purchase = Purchases::getPositionsByID($params['id']);
         if (empty($purchase)) throw new \InvalidArgumentException('Покупку з ID ' . $params['id'] . ' не знайдено');
         foreach ($purchase as &$entry) {
-            if ($entry['content_type'] === 'FILE') {
+            if ($entry['content_type'] === 'FILE' && $entry['content'] !== null) {
                 $ids = explode(",", $entry['content']);
                 $files = Files::getFilesByIDs($ids);
                 $entry['content'] = $files;
