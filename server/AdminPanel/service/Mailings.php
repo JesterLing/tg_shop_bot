@@ -9,10 +9,23 @@ use Throwable;
 
 final class Mailings
 {
+    private const NAME_LENGTH = 64;
+
+    public static function personalize(string $text, array $recipient): string
+    {
+        return strtr($text, [
+            '{NAME}' => htmlspecialchars(mb_substr((string) $recipient['first_name'], 0, self::NAME_LENGTH)),
+            '{USER_TELEGRAM_ID}' => (string) $recipient['user_id'],
+        ]);
+    }
+
     public static function create(mixed $message): int
     {
-        if (!is_string($message) || trim($message) === '' || mb_strlen($message, 'UTF-8') > 4096) {
-            throw new DomainException('Повідомлення має містити від 1 до 4096 символів.', 422);
+        // One long name must not make Telegram reject the text and stop the whole mailing.
+        $longest = ['user_id' => str_repeat('0', 20), 'first_name' => str_repeat('0', self::NAME_LENGTH)];
+        if (!is_string($message) || trim($message) === ''
+            || mb_strlen(self::personalize($message, $longest), 'UTF-8') > 4096) {
+            throw new DomainException('Повідомлення разом із підставленими іменами має містити від 1 до 4096 символів.', 422);
         }
 
         $db = DB::getPdo();

@@ -47,8 +47,9 @@ final class MailingTask implements WorkerTask
         $id = $mailing['id'];
         $db->prepare("UPDATE mailings SET status = 'running', started_at = NOW()
             WHERE id = ? AND status = 'queued'")->execute([$id]);
-        $next = $db->prepare("SELECT r.user_id, r.attempts FROM mailing_recipients r
+        $next = $db->prepare("SELECT r.user_id, r.attempts, u.first_name FROM mailing_recipients r
             JOIN mailings m ON m.id = r.mailing_id
+            LEFT JOIN user u ON u.id = r.user_id
             WHERE m.id = ? AND m.status = 'running' AND r.status = 'pending'
                 AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= NOW())
             ORDER BY r.next_attempt_at, r.user_id LIMIT 1");
@@ -65,7 +66,7 @@ final class MailingTask implements WorkerTask
             $limits = TelegramDB::getTelegramRequestCount($recipient['user_id']);
             if ($limits['LIMIT_PER_SEC'] || $limits['LIMIT_PER_SEC_ALL'] >= 30) break;
             TelegramDB::insertTelegramRequest('sendMessage', ['chat_id' => $recipient['user_id']]);
-            $continue = $this->send($id, $recipient, $mailing['text']);
+            $continue = $this->send($id, $recipient, Mailings::personalize($mailing['text'], $recipient));
             $count++;
             // Include the last slot before handing the lock to the next worker.
             usleep(50_000);

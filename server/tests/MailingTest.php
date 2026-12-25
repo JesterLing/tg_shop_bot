@@ -74,6 +74,20 @@ final class MailingTest extends DatabaseTestCase
         self::assertSame([], $this->telegram->requests);
     }
 
+    public function testPlaceholdersAreReplacedSafelyForEachBuyer(): void
+    {
+        $this->chats(2);
+        $this->pdo->exec("UPDATE user SET first_name = '<b>{USER_TELEGRAM_ID} & Co' WHERE id = 1");
+        $this->create(str_repeat('a', 4090) . '{NAME}', 422);
+        $this->create('<i>{NAME}</i>, {USER_TELEGRAM_ID}');
+        $task = new MailingTask();
+        while ($task->run());
+        self::assertSame(
+            ['<i>&lt;b&gt;{USER_TELEGRAM_ID} &amp; Co</i>, 1', '<i></i>, 2'],
+            array_column(array_column($this->telegram->requests, 'params'), 'text')
+        );
+    }
+
     public function testSnapshotHistoryAndCancellation(): void
     {
         $this->chats(1);
