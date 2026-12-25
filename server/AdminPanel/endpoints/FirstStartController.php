@@ -2,73 +2,64 @@
 
 namespace AdminPanel\Endpoints;
 
+use AdminPanel\Middleware\ApiError;
+use AdminPanel\Middleware\FirstStartMiddleware;
+use AdminPanel\Model\Admins;
+use AdminPanel\Model\Settings;
+use AdminPanel\Model\Users;
+use AdminPanel\Module\DB;
 use GuzzleHttp\Psr7\ServerRequest;
 use GuzzleHttp\Psr7\Response;
-use GuzzleHttp\Psr7\Utils;
-
-use AdminPanel\Model\Users;
-use AdminPanel\Model\Settings;
-use AdminPanel\Model\Admins;
-use AdminPanel\Service\BotFactory;
-
-use \InvalidArgumentException;
 
 final class FirstStartController
 {
     public function getState(ServerRequest $request, Response $response): Response
     {
-        $params = $request->getQueryParams();
-        $config = Settings::getOnly(['bot_username', 'first_start', 'api_key', 'type']);
-        if (!$config['first_start']) return $response->withBody(Utils::streamFor(json_encode(['type' => 'redirect'])));
+        if (!FirstStartMiddleware::authorized($request)) return FirstStartMiddleware::denied();
+        $step = $request->getQueryParams()['step'] ?? null;
+        $config = Settings::getOnly(['bot_username', 'first_start', 'api_key']);
+        if (!$config['first_start']) return (new ApiError('Налаштування вже завершено.', 403))->response();
 
-        if ($params['step'] == 1) {
-            $response->getBody()->write(json_encode(['step' => 1, 'data' => ['bot_username' => $config['bot_username'], 'has_api_key' => !empty($config['api_key'])]]));
-            return $response;
-        } else if ($params['step'] == 2) {
-            $data = Users::getAll();
-            $response->getBody()->write(json_encode(['step' => 2, 'data' => ['users' => $data]]));
-            return $response;
-        } else if ($params['step'] == 3) {
-            $response->getBody()->write(json_encode(['step' => 3, 'data' => ['type' => $config['type']]]));
-            return $response;
-        } else {
-            throw new InvalidArgumentException('Крок ' . $params['step'] . ' не знайдено');
-        }
+        $data = match ($step) {
+            1, '1' => ['bot_username' => $config['bot_username'], 'api_key_set' => !empty($config['api_key'])],
+            2, '2' => ['users' => Users::getAll()],
+            default => throw new ApiError('Крок не знайдено.'),
+        };
+        $response->getBody()->write(json_encode(['step' => (int) $step, 'data' => $data]));
+        return $response;
     }
 
     public function setState(ServerRequest $request, Response $response): Response
     {
+        if (!FirstStartMiddleware::authorized($request)) return FirstStartMiddleware::denied();
         $params = json_decode($request->getBody()->getContents(), true);
-        $config = Settings::getOnly(['first_start']);
-        if (!$config['first_start']) return $response->withBody(Utils::streamFor(json_encode(['type' => 'redirect'])));
-        if ($params['step'] == 1) {
-            if (empty($params['bot_username']) || empty($params['api_key'])) throw new InvalidArgumentException('Вкажіть ім’я та токен бота');
-            $telegram = new \Longman\TelegramBot\Telegram($params['api_key'], $params['bot_username']);
-            if (substr($_ENV['APP_URL'], -1) == '/') $url = $_ENV['APP_URL'];
-            else $url = $_ENV['APP_URL'] . '/';
-            $url = $url . 'hook.php';
-            $url = preg_replace('/^http:/i', 'https:', $url);
-            $result = $telegram->setWebhook($url, ['secret_token' => BotFactory::webhookSecret()]);
-            if ($result->isOk()) {
-                Settings::saveOnly(['bot_username' => $params['bot_username'], 'api_key' => $params['api_key']]);
-                $response->getBody()->write(json_encode(['type' => 'success']));
+
+        return DB::transaction(function () use ($params, $response) {
+            $config = DB::query('SELECT first_start, api_key FROM config WHERE id = 0 FOR UPDATE')->fetch();
+            if (!$config['first_start']) return (new ApiError('Налаштування вже завершено.', 403))->response();
+
+            $step = $params['step'] ?? null;
+            if ($step === 1 || $step === '1') {
+                $token = $params['api_key'] ?? null;
+                $username = $params['bot_username'] ?? null;
+                Settings::registerWebhook($token, $username);
+                Settings::saveOnly(['bot_username' => $username, 'api_key' => $token]);
+            } elseif ($step === 2 || $step === '2') {
+                if (!$config['api_key']) throw new ApiError('Спочатку налаштуйте бота.');
+                $admins = $params['admins'] ?? null;
+                if (!is_array($admins) || !$admins || !array_is_list($admins)) {
+                    throw new ApiError('Виберіть адміністраторів.');
+                }
+                DB::exec('DELETE FROM admins');
+                foreach ($admins as $id) {
+                    Admins::addNew(Admins::userId($id));
+                }
+                Settings::saveOnly(['type' => 1, 'first_start' => 0]);
             } else {
-                $response->getBody()->write(json_encode(['type' => 'error', 'message' => 'Не вдалося налаштувати вебхук']));
-            }
-            return $response;
-        } else if ($params['step'] == 2) {
-            if (empty($params['admins'])) throw new InvalidArgumentException('Вкажіть адміністраторів');
-            Admins::clear();
-            foreach ($params['admins'] as $id) {
-                Admins::addNew($id);
+                throw new ApiError('Крок не знайдено.');
             }
             $response->getBody()->write(json_encode(['type' => 'success']));
             return $response;
-        } else if ($params['step'] == 3) {
-            Settings::saveOnly(['type' => 1, 'first_start' => 0]);
-            return $response->withBody(Utils::streamFor(json_encode(['type' => 'redirect'])));
-        } else {
-            throw new InvalidArgumentException('Крок ' . $params['step'] . ' не знайдено');
-        }
+        });
     }
 }

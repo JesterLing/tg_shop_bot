@@ -34,6 +34,20 @@ class DB
         return self::$pdo;
     }
 
+    public static function transaction(callable $operation): mixed
+    {
+        $pdo = self::getPdo();
+        $pdo->beginTransaction();
+        try {
+            $result = $operation();
+            $pdo->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     public static function isDbConnected(): bool
     {
         return self::$pdo !== null;

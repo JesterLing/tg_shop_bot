@@ -5,48 +5,33 @@ namespace AdminPanel\Middleware;
 use \Firebase\JWT\JWT;
 use \Firebase\JWT\Key;
 use \Firebase\JWT\ExpiredException;
-use \Firebase\JWT\SignatureInvalidException;
+use AdminPanel\Model\Admins;
 
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-
-use GuzzleHttp\Psr7\HttpFactory;
 
 use \DomainException;
 use \UnexpectedValueException;
 
 class AuthMiddleware
 {
-    private $attribute_name = 'auth';
-    private $factory;
-
-    public function __construct(HttpFactory $responseFactory)
-    {
-        $this->factory = $responseFactory;
-    }
-
     public function __invoke(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $auth = $request->getAttribute($this->attribute_name);
-        if ($auth) {
-            $cookie = $request->getCookieParams();
-            if (empty($cookie['jwt'])) {
-                return $this->factory->createResponse(400)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'У запиті немає токена'])));
-            }
-            try {
-                $token = JWT::decode($cookie['jwt'], new Key($_ENV['KEY'], 'HS256'));
-                $request = $request->withAttribute($this->attribute_name, [$auth, $token->aud]);
-                return $handler->handle($request);
-            } catch (ExpiredException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Термін дії токена минув', 'code' => $e->getCode()])));
-            } catch (DomainException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Не вдалося перевірити токен', 'code' => $e->getCode()])));
-            } catch (SignatureInvalidException | UnexpectedValueException $e) {
-                return $this->factory->createResponse(401)->withBody($this->factory->createStream(json_encode(['type' => 'error', 'message' => 'Некоректний токен', 'code' => $e->getCode()])));
-            }
-        } else {
-            return $handler($request);
+        if (!$request->getAttribute('auth')) return $handler->handle($request);
+        $cookie = $request->getCookieParams()['jwt'] ?? null;
+        $invalid = new ApiError('Увійдіть в адмінпанель.', 401);
+        if (!is_string($cookie)) return $invalid->response();
+        try {
+            $token = JWT::decode($cookie, new Key($_ENV['KEY'], 'HS256'));
+        } catch (ExpiredException $e) {
+            return (new ApiError('Термін дії токена минув.', 401))->response();
+        } catch (DomainException | UnexpectedValueException $e) {
+            return $invalid->response();
         }
+        if (!is_int($token->aud ?? null) || !isset($token->exp) || !Admins::getByID($token->aud)) {
+            return $invalid->response();
+        }
+        return $handler->handle($request->withAttribute('auth', [true, $token->aud]));
     }
 }

@@ -1,19 +1,12 @@
 <?php
+
+use AdminPanel\Middleware\ApiError;
+use AdminPanel\Middleware\Bootstrap;
+
+ini_set('display_errors', '0');
 require_once __DIR__ . '/../server/vendor/autoload.php';
 
-date_default_timezone_set('UTC');
-ini_set('display_errors', '0');
-$logger = new Monolog\Logger('admin_panel', [
-    new Monolog\Handler\StreamHandler(__DIR__ . '/../server/logs/adminLogError.log', Monolog\Level::Error),
-]);
-Monolog\ErrorHandler::register($logger);
-
-$dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
-$dotenv->safeLoad();
-$dotenv->required(['DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_CHARSET', 'KEY']);
-
 $factory = new GuzzleHttp\Psr7\HttpFactory();
-$request = GuzzleHttp\Psr7\ServerRequest::fromGlobals();
 
 $routes = new FastRoute\RouteCollector(new FastRoute\RouteParser\Std(), new FastRoute\DataGenerator\GroupCountBased());
 
@@ -48,9 +41,14 @@ $routes->delete('/goods', [AdminPanel\Endpoints\GoodsController::class, 'delete'
 $routes->get('/purchases', [AdminPanel\Endpoints\PurchasesController::class, 'get']);
 $routes->get('/purchases/{id:\d+}', [AdminPanel\Endpoints\PurchasesController::class, 'getPurchase']);
 $routes->get('/purchases/payment/{id:\d+}', [AdminPanel\Endpoints\PurchasesController::class, 'getPayment']);
+$routes->post('/purchases/{id:\d+}/refund', [AdminPanel\Endpoints\PurchasesController::class, 'refund']);
 
 $routes->get('/users', [AdminPanel\Endpoints\UsersController::class, 'get']);
-$routes->post('/users/mailing', [AdminPanel\Endpoints\UsersController::class, 'mailing']);
+
+$routes->get('/mailings', [AdminPanel\Endpoints\MailingController::class, 'get']);
+$routes->post('/mailings', [AdminPanel\Endpoints\MailingController::class, 'create']);
+$routes->post('/mailings/{id:\d+}/cancel', [AdminPanel\Endpoints\MailingController::class, 'cancel']);
+$routes->get('/stats', [AdminPanel\Endpoints\StatsController::class, 'get']);
 
 $routes->get('/settings', [AdminPanel\Endpoints\SettingsController::class, 'get']);
 $routes->post('/settings', [AdminPanel\Endpoints\SettingsController::class, 'save']);
@@ -58,17 +56,22 @@ $routes->get('/settings/admins', [AdminPanel\Endpoints\SettingsController::class
 $routes->post('/settings/admins', [AdminPanel\Endpoints\SettingsController::class, 'addAdmin']);
 $routes->delete('/settings/admins', [AdminPanel\Endpoints\SettingsController::class, 'delAdmin']);
 
-
 $dispatcherMiddleware = new mindplay\middleman\Dispatcher(
     [
-        new AdminPanel\Middleware\RouteMiddleware($routes, $factory),
+        new AdminPanel\Middleware\RouteMiddleware($routes),
         new AdminPanel\Middleware\FirstStartMiddleware($factory),
         new AdminPanel\Middleware\OverrideHandlerMiddleware(),
-        new AdminPanel\Middleware\AuthMiddleware($factory),
+        new AdminPanel\Middleware\AuthMiddleware(),
         new AdminPanel\Middleware\RequestHandlerMiddleware($factory),
     ]
 );
 
-$response = $dispatcherMiddleware->handle($request);
+try {
+    Bootstrap::requireDatabase(Bootstrap::load());
+    $request = GuzzleHttp\Psr7\ServerRequest::fromGlobals();
+    $response = $dispatcherMiddleware->handle($request);
+} catch (Throwable $e) {
+    $response = ApiError::internal($e);
+}
 
-(new Laminas\HttpHandlerRunner\Emitter\SapiEmitter())->emit($response);
+(new Laminas\HttpHandlerRunner\Emitter\SapiEmitter())->emit($response->withHeader('Cache-Control', 'no-store'));

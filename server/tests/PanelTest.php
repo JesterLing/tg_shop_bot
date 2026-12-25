@@ -52,7 +52,7 @@ final class PanelTest extends DatabaseTestCase
     {
         $file = new UploadedFile(Utils::streamFor('test file'), 9, UPLOAD_ERR_OK, 'photo.jpg', 'image/jpeg');
         $request = (new ServerRequest('POST', '/files/upload'))
-            ->withParsedBody(['kind' => 'photo'])
+            ->withParsedBody(['kind' => 'image'])
             ->withUploadedFiles(['files' => [$file]]);
         $this->expectException(\InvalidArgumentException::class);
         (new FilesController())->upload($request, new Response());
@@ -63,7 +63,14 @@ final class PanelTest extends DatabaseTestCase
         $request = new ServerRequest('POST', '/firststart', [], json_encode([
             'step' => 1, 'api_key' => '123:test', 'bot_username' => 'test_bot',
         ]));
-        (new FirstStartController())->setState($request, new Response());
+        $previous = $_ENV['SETUP_CODE'] ?? null;
+        $_ENV['SETUP_CODE'] = 'test-code';
+        try {
+            (new FirstStartController())->setState($request->withHeader('X-Setup-Code', 'test-code'), new Response());
+        } finally {
+            if ($previous === null) unset($_ENV['SETUP_CODE']);
+            else $_ENV['SETUP_CODE'] = $previous;
+        }
         self::assertSame('setWebhook', $this->telegram->requests[0]['method']);
         self::assertSame(hash_hmac('sha256', 'telegram-webhook', $_ENV['KEY']), $this->telegram->requests[0]['params']['secret_token']);
 
@@ -76,7 +83,7 @@ final class PanelTest extends DatabaseTestCase
         self::assertSame(1, $settings['service']);
         self::assertSame(8, $settings['low_stock_threshold']);
         self::assertSame('Умови', $settings['terms']);
-        self::assertTrue($settings['has_api_key']);
+        self::assertTrue($settings['api_key_set']);
         self::assertArrayNotHasKey('api_key', $settings);
         self::assertSame('123:test', Settings::getAll()['api_key']);
     }
@@ -125,8 +132,8 @@ final class PanelTest extends DatabaseTestCase
         $routes->get('/goods/{id:\d+}', [GoodsController::class, 'getProduct']);
         $routes->put('/goods', [GoodsController::class, 'edit']);
         $dispatcher = new Dispatcher([
-            new RouteMiddleware($routes, $factory),
-            new AuthMiddleware($factory),
+            new RouteMiddleware($routes),
+            new AuthMiddleware(),
             new RequestHandlerMiddleware($factory),
         ]);
         $request = (new ServerRequest('GET', '/goods/' . $id))->withCookieParams(['jwt' => $match[1]]);
@@ -135,7 +142,7 @@ final class PanelTest extends DatabaseTestCase
         $product = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(125, $product['price']);
         $product['price'] = 101;
-        $edit = fn () => (new ServerRequest('PUT', '/goods', [], json_encode($product)))->withCookieParams(['jwt' => $match[1]]);
+        $edit = fn () => (new ServerRequest('PUT', '/goods', ['Content-Type' => 'application/json'], json_encode($product)))->withCookieParams(['jwt' => $match[1]]);
         self::assertSame(200, $dispatcher->handle($edit())->getStatusCode());
         self::assertSame(409, $dispatcher->handle($edit())->getStatusCode());
         self::assertSame(101, Products::getByID($id)['price']);

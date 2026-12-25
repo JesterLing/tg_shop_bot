@@ -7,55 +7,19 @@ use GuzzleHttp\Psr7\Response;
 
 use AdminPanel\Model\Settings;
 
-use \Exception;
-use \PDOException;
+use AdminPanel\Middleware\ApiError;
+use Longman\TelegramBot\Exception\InvalidBotTokenException;
+use Longman\TelegramBot\Request;
+use Longman\TelegramBot\Telegram;
 
 final class DashboardController
 {
 
     public function getInfo(ServerRequest $request, Response $response): Response
     {
-        $result = [];
-
-        try {
-            $config = Settings::getAll();
-
-            if (!$config['service']) {
-                if (empty($config['api_key'])) throw new Exception('noToken');
-                if (empty($config['bot_username'])) throw new Exception('noUsername');
-
-                $tg = new \Longman\TelegramBot\Telegram($config['api_key'], $config['bot_username']);
-                $getMe = \Longman\TelegramBot\Request::getMe();
-
-                if ($getMe->isOk()) {
-                    $result['info']['bot'] = $getMe->getResult()->getFirstName();
-                    $result['info']['nick'] = $getMe->getResult()->getUsername();
-                    $result['info']['status'] = 'ok';
-                } else {
-                    throw new \Exception('APIError');
-                }
-
-                $getWebHookInfo = \Longman\TelegramBot\Request::getWebhookInfo();
-
-                if ($getWebHookInfo->isOk()) {
-                    // if(isset($result->last_error_message)) throw new \Exception($result->last_error_message);
-                    if (empty($getWebHookInfo->getResult()->getUrl())) throw new \Exception('noWebhook');
-                } else {
-                    throw new \Exception('APIError');
-                }
-            } else {
-                $result['info']['status'] = 'service';
-            }
-        } catch (PDOException $ex) {
-            $result['info']['status'] = 'DBError';
-        } catch (\Longman\TelegramBot\Exception\InvalidBotTokenException $ex) {
-            $result['info']['status'] = 'invalidToken';
-        } catch (Exception $ex) {
-            $result['info']['status'] = $ex->getMessage();
-        }
-
-        if ($config['type']) $result['info']['type'] = 'Цифрові товари';
-        else $result['info']['type'] = 'Фізичні товари';
+        $config = Settings::getAll();
+        $result['info'] = $this->botInfo($config);
+        $result['info']['type'] = 'Цифрові товари';
         $result['info']['created'] = strtotime($config['created_at']);
 
         $sth = \AdminPanel\Module\DB::prepare('SELECT (SELECT COUNT(*) FROM user) AS users, (SELECT COUNT(*) FROM orders) AS purchases, (SELECT COUNT(*) FROM products) AS goods, (SELECT COUNT(*) FROM message) AS apis, admins.updated_at FROM `admins` WHERE admins.id = ?');
@@ -71,5 +35,30 @@ final class DashboardController
 
         $response->getBody()->write(json_encode($result));
         return $response;
+    }
+
+    private function botInfo(array $config): array
+    {
+        if ($config['service']) return ['status' => 'service'];
+        if (!$config['api_key']) return ['status' => 'noToken'];
+        if (!$config['bot_username']) return ['status' => 'noUsername'];
+
+        try {
+            new Telegram($config['api_key'], $config['bot_username']);
+            $me = Request::getMe();
+            if (!$me->isOk()) return ['status' => 'APIError'];
+            $hook = Request::getWebhookInfo();
+            if (!$hook->isOk()) return ['status' => 'APIError'];
+            return [
+                'bot' => $me->getResult()->getFirstName(),
+                'nick' => $me->getResult()->getUsername(),
+                'status' => $hook->getResult()->getUrl() ? 'ok' : 'noWebhook',
+            ];
+        } catch (InvalidBotTokenException $e) {
+            return ['status' => 'invalidToken'];
+        } catch (\Exception $e) {
+            ApiError::log($e);
+            return ['status' => 'APIError'];
+        }
     }
 }

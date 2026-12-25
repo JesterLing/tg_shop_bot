@@ -11,7 +11,8 @@ class OverrideHandlerMiddleware
 {
     public function __invoke(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if ($request->getMethod() == 'GET' && empty($request->getHeader('X-Requested-With'))) {
+        if ($request->getMethod() === 'GET' && !$request->hasHeader('X-Requested-With')
+            && $request->getAttribute('handler')[0] !== \AdminPanel\Endpoints\FirstStartController::class) {
             $request = $request->withAttribute('auth', false)->withAttribute('handler', [\AdminPanel\Endpoints\HomePageController::class, 'getHtmlTemplate']);
         }
         return $handler($request);
