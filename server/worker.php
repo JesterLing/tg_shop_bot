@@ -22,10 +22,13 @@ $tasks = [new OrdersTask(), new MailingTask()];
 $connected = false;
 while ($running) {
     try {
-        if (!$connected) {
-            DB::initialize();
-            BotFactory::create();
-            $connected = true;
+        if (!$connected) DB::initialize();
+        $ready = BotFactory::refresh(!$connected);
+        $connected = true;
+        if (!$ready) {
+            // The first setup has not been completed yet.
+            sleep(2);
+            continue;
         }
         $worked = false;
         foreach ($tasks as $task) {

@@ -17,6 +17,7 @@ use Longman\TelegramBot\Telegram;
 final class BotFactory
 {
     private static ?Client $client = null;
+    private static ?string $token = null;
 
     public static function setClient(Client $client): void
     {
@@ -37,6 +38,15 @@ final class BotFactory
     public static function webhookSecret(): string
     {
         return hash_hmac('sha256', 'telegram-webhook', $_ENV['KEY']);
+    }
+
+    // Long-running processes must follow a token saved or replaced in the admin panel.
+    public static function refresh(bool $force = false): bool
+    {
+        $token = Settings::getOnly(['api_key'])['api_key'];
+        if (!$token) return false;
+        if ($force || $token !== self::$token) self::create();
+        return true;
     }
 
     public static function create(): Telegram
@@ -91,6 +101,7 @@ final class BotFactory
             'pay_delivery' => $config['pay_delivery'],
         ]);
         $telegram->enableLimiter();
+        self::$token = $config['api_key'];
 
         return $telegram;
     }

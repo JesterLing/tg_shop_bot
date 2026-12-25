@@ -5,11 +5,30 @@ namespace Tests;
 use AdminPanel\Model\Products;
 use AdminPanel\Model\Purchases;
 use AdminPanel\Model\Settings;
+use AdminPanel\Service\BotFactory;
+use GuzzleHttp\Middleware;
+use Longman\TelegramBot\Request;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\ProductFixture;
 
 final class BotTest extends DatabaseTestCase
 {
+    public function testWorkerWaitsForTheTokenAndFollowsItsReplacement(): void
+    {
+        $paths = [];
+        $this->telegram->client->getConfig('handler')->push(Middleware::tap(function ($request) use (&$paths) {
+            $paths[] = $request->getUri()->getPath();
+        }));
+        $this->pdo->exec('UPDATE config SET api_key = NULL');
+        self::assertFalse(BotFactory::refresh(true));
+        foreach (['123:first', '456:second'] as $token) {
+            Settings::saveOnly(['api_key' => $token, 'bot_username' => 'test_bot']);
+            self::assertTrue(BotFactory::refresh());
+            Request::sendMessage(['chat_id' => 42, 'text' => 'x']);
+        }
+        self::assertSame(['/bot123:first/sendMessage', '/bot456:second/sendMessage'], $paths);
+    }
+
     use ProductFixture;
 
     private int $updateId = 0;
