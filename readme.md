@@ -6,7 +6,7 @@ Sells digital goods (keys, texts, files) for Telegram Stars and delivers them in
 
 Frontend - React. Backend - PHP 8.3, MySQL 8.4
 
-Example of admin panel - [HERE](https://jesterling.github.io/tg_shop_bot/#/dashboard) (An earlier version. Most of the functions do not work there because there is no server part)
+Example of admin panel - [HERE](https://jesterling.github.io/tg_shop_bot/#/dashboard) (It has no server part: the data is invented and changes disappear after a reload. [2023 version](https://jesterling.github.io/tg_shop_bot/2023/))
 
 ## Installation
 

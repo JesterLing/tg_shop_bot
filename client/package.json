@@ -38,7 +38,8 @@
     "test": "node --test tests/admin.test.js",
     "dev": "webpack --env NODE_ENV=development --mode development",
     "prod": "webpack --env NODE_ENV=production --mode production",
-    "watch": "webpack --progress --watch --env NODE_ENV=development --mode development"
+    "watch": "webpack --progress --watch --env NODE_ENV=development --mode development",
+    "demo": "webpack --config demo/webpack.config.js --env NODE_ENV=production --mode production"
   },
   "browserslist": {
     "production": [
