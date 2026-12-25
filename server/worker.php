@@ -2,6 +2,7 @@
 
 use AdminPanel\Module\DB;
 use AdminPanel\Service\BotFactory;
+use AdminPanel\Service\MailingTask;
 use AdminPanel\Service\OrdersTask;
 
 require_once __DIR__ . '/vendor/autoload.php';
@@ -17,7 +18,7 @@ if (function_exists('pcntl_async_signals')) {
     });
 }
 
-$tasks = [new OrdersTask()];
+$tasks = [new OrdersTask(), new MailingTask()];
 $connected = false;
 while ($running) {
     try {
